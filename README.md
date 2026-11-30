@@ -6,6 +6,11 @@ masuk dan pulang, rekap admin, pengajuan koreksi, dan notifikasi lupa absen pula
 **Status:** preview / prototipe. Live di https://tes-presensi-pdam.pages.dev
 (dulu: https://presensi-8g1.pages.dev — masih aktif sebagai cadangan).
 
+**Sinkron terakhir:** 30 Nov 2026 — repo ini sudah sama dengan kode live
+(`index.html`, md5 cocok dengan file live). Commit GitHub sebelum sinkron
+ini: `71a0a1a` (25 Nov 2026) — isinya versi sebelum PWA / GPS /
+multi-kantor / izin, jadi jangan pakai commit itu sebagai acuan.
+
 ## Teknologi
 
 - Satu file HTML/CSS/JS polos (`index.html`), tanpa framework, tanpa build step.
@@ -19,10 +24,11 @@ masuk dan pulang, rekap admin, pengajuan koreksi, dan notifikasi lupa absen pula
 | File | Keterangan |
 |---|---|
 | `index.html` | Seluruh aplikasi (UI + logika). Ini file yang di-deploy. |
-| `favicon.png` | Ikon aplikasi (jam biru + centang). |
-| `manifest.webmanifest` | Manifest PWA (belum diaktifkan). |
-| `sw.js` | Service worker PWA (belum diaktifkan). |
-| `supabase-schema.sql` | Skema database: `allowlist`, `profiles`, `app_config`, `attendance`, `correction_requests`, `notifications`, bucket `selfie`, dan RLS. |
+| `favicon.png` | Ikon aplikasi 512px (jam biru + centang). |
+| `icon-192.png` | Ikon PWA 192px (dipakai manifest + service worker). |
+| `manifest.webmanifest` | Manifest PWA — aktif, tombol Install ada di header + layar login. |
+| `sw.js` | Service worker PWA — aktif, HTML network-first (cache v3). |
+| `supabase-schema.sql` | Skema database: `allowlist`, `profiles`, `app_config`, `attendance`, `correction_requests`, `notifications`, `leave_requests`, `work_locations`, bucket `selfie`, dan RLS. |
 | `docs/roles-draft.md` | Draft kasar role & hak akses PDAM (v0.1) — jabatan vs role vs unit. |
 
 ## Spek singkat
@@ -37,8 +43,28 @@ masuk dan pulang, rekap admin, pengajuan koreksi, dan notifikasi lupa absen pula
 - Lupa absen pulang: notifikasi di aplikasi keesokan harinya + pengajuan
   koreksi (tanggal, jam pulang sebenarnya, alasan). Admin menyetujui /
   menolak; yang disetujui ditandai `corrected_via_request`.
-- **Tanpa GPS** — bukti absen hanya login + selfie. (GPS + geofence
-  direncanakan nanti khusus untuk PDAM, lihat `docs/roles-draft.md`.)
+- **GPS + hard gate (aktif sejak 30 Nov 2026, 12:51 WIB).** Jack menyalakan
+  "absensi minimal radius lokasi" — absen masuk/pulang **ditolak** kalau
+  posisi HP terdeteksi di luar radius kantornya. Kalau lokasi tidak bisa
+  didapat sama sekali (GPS mati / izin ditolak), absen tetap bisa disimpan
+  tanpa lokasi. Jarak + akurasi GPS dicatat di database dan tampil di
+  riwayat, rekap admin, dan CSV (badge "Di lokasi" / "Di luar lokasi").
+  Radius semua kantor **100 m** sejak 30 Nov 2026. Lokasi saat ini tampil
+  di modal selfie (koordinat + jarak + link Maps). Flag-nya:
+  `GPS_HARD_GATE = true` di `index.html` — jangan dimatikan tanpa
+  keputusan Jack (pagi 30 Nov modenya masih "tandai saja").
+- **Multi-kantor.** Tabel `work_locations`: Kantor Pusat PDAM Tirta Ogan
+  (-3.2411125, 104.6831406), IPA Indralaya (-3.2305, 104.7052),
+  IPA Tanjung Raja (-3.1804, 104.6501). Tiap karyawan di-assign satu kantor
+  lewat `allowlist` / `profiles.office_id`; GPS dicek ke kantornya.
+  Admin kelola daftar kantor di tab Admin.
+- **Izin / sakit / istirahat.** Karyawan mengajukan satu hari penuh dari
+  form di Beranda; admin menyetujui / menolak di tab Admin. Hari yang
+  disetujui tercatat sesuai jenisnya (bukan alpa) dan tombol absen hari itu
+  nonaktif.
+- **PWA aktif.** Manifest + service worker sudah dipasang dan live
+  (deployment `446120f3`, 30 Nov). Install lewat tombol 📲 di header /
+  layar login, atau menu browser "Install aplikasi".
 - Role saat ini di aplikasi: `admin` dan `employee` (kolom `role`).
   Jabatan tampil terpisah di kolom `position` (mis. "Operator IPA") —
   jabatan hanya tampilan, hak akses tetap ikut `role`.
@@ -92,6 +118,19 @@ Build command dikosongkan saja (tidak ada build step); output directory `/`.
 - Jangan tempel isi `.env` / token / password ke prompt AI mana pun,
   termasuk Codex.
 
+## Sinkronisasi repo ↔ live
+
+Sumber kebenaran untuk deploy adalah file live
+(`presensi-v2.html` + `manifest.webmanifest` + `sw.js` + `icon-192.png`),
+bukan repo — repo bisa ketinggalan kalau ada deploy langsung. Sebelum
+mulai kerja besar di VS Code, samakan dulu: salin file live ke repo
+(`presensi-v2.html` → `index.html`, dst.), cek `node --check` pada
+`<script>` di `index.html`, lalu commit + push.
+
+Perhatian saat push: file biner **harus ikut** — `favicon.png` dan
+`icon-192.png`. Push 25 Nov 2026 (`71a0a1a`) tidak membawa `favicon.png`
+(manifest mereferensikannya, jadi clone dari commit itu kekurangan ikon).
+
 ## Alur kerja dengan Codex (VS Code)
 
 1. Buka folder ini di VS Code, buka terminal, jalankan `codex`.
@@ -101,14 +140,13 @@ Build command dikosongkan saja (tidak ada build step); output directory `/`.
 
 ## Git — pertama kali
 
+Repo ini sudah ada di GitHub (`ojakz/absen-webapp`, private, branch `main`).
+Clone, jangan `git init`:
+
 ```bash
-git init
-git add .
-git commit -m "Presensi preview: biru muda + kolom jabatan"
-git branch -M main
-git remote add origin https://github.com/<username>/<repo>.git
-git push -u origin main
+git clone https://github.com/ojakz/absen-webapp.git
+cd absen-webapp
 ```
 
-Ganti `<username>` dan `<repo>` dengan akun dan nama repo kamu.
-Nama repo yang disarankan: `presensi-pdam`.
+`favicon.png` dan `icon-192.png` tidak ikut push dari snapshot (biner) —
+tambahkan dari `presensi-repo.zip` setelah clone, lalu commit seperti biasa.

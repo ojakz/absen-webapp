@@ -1,11 +1,13 @@
-/* Presensi service worker — app shell only.
-   Caches just the local shell (/, favicon, manifest) so the app can be
-   installed and open fullscreen. Everything else — Supabase auth/data/
-   storage, Google Fonts, CDN, and all POSTs — always goes to the network
-   and is never cached, so login, selfie upload and attendance can never
-   serve a stale or offline copy. */
-const CACHE = 'presensi-v1';
-const SHELL = ['/', '/favicon.png', '/manifest.webmanifest'];
+/* Presensi service worker — app shell.
+   The HTML ("/") is NETWORK-FIRST so a new deploy reaches users on their
+   next visit; the cache is only the offline fallback. The other shell
+   files (favicon, icons, manifest) are cache-first — they change rarely.
+   Everything else — Supabase auth/data/storage, Google Fonts, CDN, and
+   all POSTs — always goes to the network and is never cached, so login,
+   selfie upload and attendance can never serve a stale or offline copy.
+   Bump CACHE on any sw.js change so old clients drop the previous cache. */
+const CACHE = 'presensi-v3';
+const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -28,6 +30,18 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
   if (!SHELL.includes(url.pathname)) return;
+  // HTML: network first, cache only when offline.
+  if (url.pathname === '/') {
+    event.respondWith(
+      fetch(event.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        return res;
+      }).catch(() => caches.match(event.request))
+    );
+    return;
+  }
+  // Static shell files: cache first.
   event.respondWith(
     caches.match(event.request).then((hit) => {
       if (hit) return hit;

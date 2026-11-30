@@ -67,6 +67,38 @@ create table if not exists public.correction_requests (
   created_at timestamptz not null default now()
 );
 
+-- Pengajuan izin / sakit / istirahat (2026-11-30): satu hari penuh tidak masuk.
+-- Kalau disetujui admin, app mencatat hari itu di attendance dengan
+-- day_status = type (izin/sakit/istirahat), tanpa jam masuk/pulang.
+create table if not exists public.leave_requests (
+  id uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references public.profiles (id) on delete cascade,
+  work_date date not null,
+  type text not null check (type in ('izin','sakit','istirahat')),
+  reason text not null,
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  reviewed_by uuid references public.profiles (id),
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+-- Kantor / lokasi kerja (2026-11-30, multi-kantor): tiap karyawan di-assign
+-- satu kantor lewat allowlist/profiles.office_id; GPS dicek ke kantor dia.
+-- Seed: Kantor Pusat PDAM Tirta Ogan (-3.2411125, 104.6831406),
+-- IPA Indralaya (-3.2305, 104.7052), IPA Tanjung Raja (-3.1804, 104.6501).
+-- Radius ketiganya 100 m sejak 2026-11-30 (dulu 50/80/80 dari HRIS).
+create table if not exists public.work_locations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  lat double precision not null,
+  lng double precision not null,
+  radius_m int not null default 100,
+  created_at timestamptz not null default now()
+);
+alter table public.profiles add column if not exists office_id uuid references public.work_locations (id) on delete set null;
+alter table public.allowlist add column if not exists office_id uuid references public.work_locations (id) on delete set null;
+alter table public.attendance add column if not exists office_id uuid references public.work_locations (id) on delete set null;
+
 create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   employee_id uuid not null references public.profiles (id) on delete cascade,
@@ -131,6 +163,20 @@ create policy "correction_self" on public.correction_requests
 create policy "correction_admin" on public.correction_requests
   for all using (public.is_admin()) with check (public.is_admin());
 
+-- leave_requests: karyawan hanya miliknya; admin semua.
+alter table public.leave_requests enable row level security;
+create policy "leave_self" on public.leave_requests
+  for all using (employee_id = auth.uid()) with check (employee_id = auth.uid());
+create policy "leave_admin" on public.leave_requests
+  for all using (public.is_admin()) with check (public.is_admin());
+
+-- work_locations: admin kelola; semua karyawan login bisa baca (buat cek GPS).
+alter table public.work_locations enable row level security;
+create policy "locations_admin" on public.work_locations
+  for all using (public.is_admin()) with check (public.is_admin());
+create policy "locations_read" on public.work_locations
+  for select using (auth.role() = 'authenticated');
+
 -- notifications: karyawan hanya miliknya; admin baca semua.
 create policy "notifications_self" on public.notifications
   for all using (employee_id = auth.uid()) with check (employee_id = auth.uid());
@@ -174,3 +220,25 @@ create policy "selfie_admin_read" on storage.objects for select
 -- Lalu Jack login pertama via Google, app membuat profiles dari allowlist.
 -- Email+password tetap tersedia sebagai metode login alternatif (Q3),
 -- tapi admin tidak pernah membuat / memegang password karyawan (Q15).
+
+-- ============ GPS (2026-11-30; HARD GATE sejak 12:51 WIB) ============
+-- Lokasi kantor: Kantor Pusat PDAM Tirta Ogan, -3.2411125, 104.6831406.
+-- Radius semua kantor 100 m sejak 2026-11-30. Absen DITOLAK kalau lokasi
+-- terdeteksi di luar radius (gate di index.html); kalau lokasi tidak bisa
+-- didapat sama sekali, absen tetap tersimpan tanpa lokasi. Jarak + akurasi
+-- dicatat dan ditandai "di luar lokasi" bila > radius. (Pagi 30 Nov modenya
+-- masih TANDAI SAJA; Jack menyalakan hard gate siang harinya.)
+alter table public.attendance
+  add column if not exists clock_in_lat numeric,
+  add column if not exists clock_in_lng numeric,
+  add column if not exists clock_in_distance_m numeric,
+  add column if not exists clock_out_lat numeric,
+  add column if not exists clock_out_lng numeric,
+  add column if not exists clock_out_distance_m numeric;
+
+-- Akurasi GPS (2026-11-30): browser melaporkan coords.accuracy (meter).
+-- Laptop tanpa GPS melaporkan akurasi ribuan meter (tebakan WiFi/IP),
+-- jadi jaraknya tidak bisa dipercaya; akurasi dicatat bersama jarak.
+alter table public.attendance
+  add column if not exists clock_in_accuracy_m numeric,
+  add column if not exists clock_out_accuracy_m numeric;
