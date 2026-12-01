@@ -26,7 +26,9 @@
    Jack one question at a time (with a recommendation each time) until the
    spec is agreed — before editing anything. Grill-me is an instruction
    pattern, not a model feature; it works the same in Codex, Claude Code
-   and OpenCode.
+   and OpenCode. **Exception:** when a task brief explicitly says "do not
+   ask questions", follow the brief — the grill step is already done in
+   chat, and each question costs a request on a metered plan.
 2. **One small task at a time.** One feature / one fix per task, then test,
    then commit. Never build 13 things in one go.
 3. **Git checkpoint first.** `git commit` before a big change, review the
@@ -46,12 +48,20 @@
   router and no separate page file yet.
 - CSS and JS are inline in the same file. Supabase session persists in
   the browser, so moving between pages later will not log the user out.
-- **Do not split the file pre-emptively.** The split happens when the
-  first big module lands (e.g. employee-data / HRIS module): one page at
-  a time, shared code into `styles.css` + `app.js` (auth + Supabase +
-  helpers), one page verified working, commit, then the next page.
-  Target shape when split: `index.html` (Beranda), `riwayat.html`,
-  `notifikasi.html`, `admin.html`, `karyawan.html`, plus shared files.
+- **The split is underway (v1, Dec 2026), one page at a time:** stage 1
+  extracts the inline CSS/JS into `styles.css` + `app.js` (all four tabs
+  stay in `index.html`); then one page per stage (Riwayat, Notifikasi,
+  Admin), each verified working and committed before the next. Target
+  shape: `index.html` (Beranda), `riwayat.html`, `notifikasi.html`,
+  `admin.html`, plus shared files. Login stays on `index.html`; other
+  pages redirect there when there is no session (keeps the Google
+  sign-in redirect URLs in Supabase unchanged). Scripts are classic
+  (no ES modules), in this order: Supabase CDN, `app.js`, then the page
+  script. Tab-switch logic that ran on click (Notifikasi cleanup,
+  reload-on-click) must run on page load in the split pages. Cloudflare
+  Pages serves `riwayat.html` as `/riwayat` — nav active-link highlight
+  must handle both forms, and `/` for home. Service worker cache is
+  `presensi-v4` (bumped from v3 so old clients drop stale files).
 - Palette: `#0284c7` (light) / `#7dd3fc` (dark). No green except amber
   warning / red danger as semantic colours. Mobile-first: single column,
   desktop expands at 760px.
