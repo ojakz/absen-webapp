@@ -34,10 +34,10 @@
    then commit. Never build 13 things in one go.
 3. **Git checkpoint first.** `git commit` before a big change, review the
    `git diff` before every commit, commit after each green step.
-4. **Verify before claiming done.** Extract the `<script>` from
-   `index.html` and run `node --check` on it. Then check the live site
-   (Carla deploys — see below) and confirm the behaviour in the browser.
-   A login-page check alone is not proof a flow works.
+4. **Verify before claiming done.** Run `node --check` on `app.js` and on
+   each page's inline script. Then check the live site (Carla deploys —
+   see below) and confirm the behaviour in the browser. A login-page
+   check alone is not proof a flow works.
 5. **Test GPS on a real phone.** The cloud browser has no geolocation;
    GPS text in the selfie modal cannot be verified there. Laptop GPS is
    Wi-Fi/IP guessing (city-level) — never trust a laptop distance reading.
@@ -62,7 +62,7 @@
 - Palette: `#0284c7` (light) / `#7dd3fc` (dark). No green except amber
   warning / red danger as semantic colours. Mobile-first: single column,
   desktop expands at 760px.
-- PWA is live: `manifest.webmanifest` + `sw.js` (v3, HTML network-first).
+- PWA is live: `manifest.webmanifest` + `sw.js` (v4, HTML network-first).
   Install buttons use `beforeinstallprompt`, with a manual-steps fallback.
 
 ## Flags — do not change without Jack's explicit decision
@@ -96,7 +96,7 @@
 - `work_locations` — offices: Kantor Pusat PDAM Tirta Ogan
   (-3.2411125, 104.6831406), IPA Indralaya (-3.2305, 104.7052),
   IPA Tanjung Raja (-3.1804, 104.6501); all radius 100 m. Admin manages
-  them in the Admin tab; delete is blocked while employees are assigned.
+  them in the Admin page; delete is blocked while employees are assigned.
   RLS: admin-all + authenticated-read.
 - `attendance` — one row per employee per day; `clock_in/out`,
   `clock_in/out_photo_path`, `clock_in/out_lat/lng/distance_m/
@@ -107,12 +107,12 @@
   `corrected via request` with an audit log. A rejected correction
   leaves the attendance row unchanged; the employee resubmits.
 - `notifications` — forgot-clock-out notices. Rule: a notice is deleted
-  when its attendance row already has a clock-out (cleanup runs when
-  the Notifikasi tab loads, and admin approve/reject reloads the list).
-  Clicking the Notifikasi tab reloads the list.
+  when its attendance row already has a clock-out (cleanup and reload
+  happen when `notifikasi.html` loads). `admin.html` does not reload the
+  list.
 - `leave_requests` — Izin / Sakit / Istirahat, one full day per request
-  (form on Beranda: type + date + reason). Admin approves/rejects in the
-  Admin tab. Approval inserts an attendance row with `day_status` = type
+  (form on Beranda: type + date + reason).   Admin approves/rejects in the
+  Admin page. Approval inserts an attendance row with `day_status` = type
   (no clock-in/out); that day shows a badge in history/recap/CSV, the
   Beranda clock button is disabled ("Hari ini: Izin"), no
   forgot-clock-out notification is created, and the day can't be
@@ -176,7 +176,7 @@
   non-workdays, so a weekday national holiday is still treated as a
   workday. Agreed direction (proposal delivered 30 Nov, Jack has not
   picked yet): admin-managed `holidays` table (date + name) with a small
-  manager in the Admin tab; on a holiday Beranda shows
+  manager in the Admin page; on a holiday Beranda shows
   "Hari libur: <name>" with the clock button disabled, recap marks the
   day Libur, and leave requests for a holiday are rejected. Seed with
   the official SKB 3 Menteri list (remaining 2026: Thu 24 Dec cuti
@@ -192,11 +192,11 @@
 - **Notification proof test: pending.** Fake row for 27 Nov 2026
   (clock-in 08:30, no clock-out) was created for Jack to test live:
   login → Notifikasi shows it → submit correction (17:00,
-  "Tes notifikasi") → admin approves → notice should disappear
-  without a page reload. Do not delete the fake row until he confirms
+  "Tes notifikasi") → admin approves → notice should disappear when the
+  Notifikasi page is reopened. Do not delete the fake row until he confirms
   the test.
 - **Andi's leave request: pending.** Andi Pratama submitted Izin for
   Wed 2 Dec 2026 ("Tes pengajuan izin — Andi"), status Pending in the
-  Admin tab for Jack to approve/reject.
+  Admin page for Jack to approve/reject.
 - **Favicon:** Jack said "nanti aja" (30 Nov) — add `favicon.png` to
   the repo after cloning, when he says so.
