@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+<link rel="apple-touch-icon" href="/favicon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0284c7" />
+<meta property="og:title" content="Presensi" />
+<meta property="og:description" content="Absensi karyawan dengan selfie saat berangkat dan pulang." />
+<meta property="og:image" content="https://tes-presensi-pdam.pages.dev/favicon.png" />
+<meta property="og:type" content="website" />
+<title>Riwayat — Presensi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <section id="appView" class="hidden">
+    <div class="topbar">
+      <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+    </div>
+
+    <nav class="tabbar" aria-label="Navigasi utama">
+      <a class="tab" href="index.html">Beranda</a>
+      <a class="tab" href="riwayat.html">Riwayat</a>
+      <a class="tab" href="index.html">Notifikasi</a>
+      <a class="tab hidden" href="index.html" id="tabAdmin">Admin</a>
+    </nav>
+
+    <div id="view-riwayat">
+      <div class="card">
+        <h2>Riwayat absen saya</h2><p class="small">Ini riwayat absenmu.</p>
+        <div id="historyList" class="list mt"><div class="empty">Memuat riwayat…</div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+function setActiveNav(){
+  var path=location.pathname||"";
+  var isRiwayat=/(^|\/)riwayat(\.html)?\/?$/.test(path);
+  document.querySelectorAll(".tabbar .tab").forEach(function(a){ a.classList.remove("active"); });
+  var link=document.querySelector(isRiwayat?'.tabbar a[href="riwayat.html"]':'.tabbar a[href="index.html"]');
+  if(link) link.classList.add("active");
+}
+
+async function loadHistory(){
+  var res=await sb.from("attendance").select("*").eq("employee_id", state.user.id).order("work_date",{ascending:false}).limit(31);
+  var box=$("historyList");
+  if(res.error){ box.innerHTML='<div class="empty">Gagal memuat riwayat: '+esc(res.error.message)+'</div>'; return; }
+  if(!res.data.length){ box.innerHTML='<div class="empty">Belum ada riwayat absen.</div>'; return; }
+  box.innerHTML=res.data.map(function(r){
+    var locTxt=(r.clock_in_distance_m!=null?' · 📍 Masuk '+r.clock_in_distance_m+' m'+(r.clock_in_accuracy_m!=null?' (±'+r.clock_in_accuracy_m+' m)':''):'')+(r.clock_out_distance_m!=null?' · Pulang '+r.clock_out_distance_m+' m'+(r.clock_out_accuracy_m!=null?' (±'+r.clock_out_accuracy_m+' m)':''):'')+(r.office_id&&officeNameOf(r.office_id)?' · 🏢 '+esc(officeNameOf(r.office_id)):'')+(r.clock_in_lat!=null?' · <a href="'+mapsLink(r.clock_in_lat,r.clock_in_lng)+'" target="_blank" rel="noopener">Lihat lokasi</a>':"");
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(fmtDateID(r.work_date))+'</div><div class="small">Masuk '+esc(jakartaTimeStr(r.clock_in))+' · Pulang '+esc(jakartaTimeStr(r.clock_out))+' · Total '+esc(fmtHours(r.total_hours))+locTxt+(r.corrected_via_request?' · <span class="badge badge-accent">Dikoreksi via pengajuan</span>':"")+'</div></div><div style="text-align:right;display:grid;gap:6px;justify-items:end">'+inBadge(r)+statusBadge(r)+locBadge(r.clock_in_distance_m, r.office_id)+'</div></div>';
+  }).join("");
+}
+
+(async function(){
+  setActiveNav();
+  if(!sb){ location.replace("index.html"); return; }
+  try{
+    var s=await sb.auth.getSession();
+    if(!s || !s.data || !s.data.session){ location.replace("index.html"); return; }
+    state.user=s.data.session.user;
+    state.profile=await ensureProfile(state.user);
+    showApp();
+    await loadLocations();
+    await loadHistory();
+  }catch(err){ console.error(err); location.replace("index.html"); }
+})();
+</script>
+</body>
+</html>
