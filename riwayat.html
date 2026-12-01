@@ -27,10 +27,10 @@
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
-      <a class="tab" href="index.html">Beranda</a>
-      <a class="tab" href="riwayat.html">Riwayat</a>
-      <a class="tab" href="index.html">Notifikasi</a>
-      <a class="tab hidden" href="index.html" id="tabAdmin">Admin</a>
+      <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
+      <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab hidden" data-nav="admin" href="index.html" id="tabAdmin">Admin</a>
     </nav>
 
     <div id="view-riwayat">
@@ -47,14 +47,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script>
-function setActiveNav(){
-  var path=location.pathname||"";
-  var isRiwayat=/(^|\/)riwayat(\.html)?\/?$/.test(path);
-  document.querySelectorAll(".tabbar .tab").forEach(function(a){ a.classList.remove("active"); });
-  var link=document.querySelector(isRiwayat?'.tabbar a[href="riwayat.html"]':'.tabbar a[href="index.html"]');
-  if(link) link.classList.add("active");
-}
-
 async function loadHistory(){
   var res=await sb.from("attendance").select("*").eq("employee_id", state.user.id).order("work_date",{ascending:false}).limit(31);
   var box=$("historyList");
@@ -67,7 +59,6 @@ async function loadHistory(){
 }
 
 (async function(){
-  setActiveNav();
   if(!sb){ location.replace("index.html"); return; }
   try{
     var s=await sb.auth.getSession();
@@ -76,6 +67,7 @@ async function loadHistory(){
     state.profile=await ensureProfile(state.user);
     showApp();
     await loadLocations();
+    await loadNotificationsAndCorrections();
     await loadHistory();
   }catch(err){ console.error(err); location.replace("index.html"); }
 })();

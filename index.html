@@ -83,10 +83,10 @@
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
-      <button class="tab active" data-view="beranda" type="button">Beranda</button>
-      <button class="tab" data-view="riwayat" type="button">Riwayat</button>
-      <button class="tab" data-view="notif" type="button">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></button>
-      <button class="tab hidden" data-view="admin" id="tabAdmin" type="button">Admin</button>
+      <a class="tab active" data-nav="beranda" data-view="beranda" href="index.html">Beranda</a>
+      <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab hidden" data-nav="admin" data-view="admin" href="index.html" id="tabAdmin">Admin</a>
     </nav>
 
     <!-- BERANDA -->
@@ -118,11 +118,6 @@
             </div>
           </div>
           <div class="card">
-            <h2>Koreksi absen saya</h2>
-            <p class="small">Untuk hari yang lupa absen pulang. Pengajuan yang masih pending <b>tidak memblokir</b> absen hari berikutnya.</p>
-            <div id="myCorrections" class="list mt"><div class="empty">Memuat…</div></div>
-          </div>
-          <div class="card">
             <h2>Ajukan izin / sakit / istirahat</h2>
             <p class="small">Untuk satu hari penuh kamu tidak masuk. Admin akan menyetujui atau menolak; kalau disetujui, hari itu tercatat sesuai jenisnya dan tidak dihitung alpa.</p>
             <form id="formLeave" class="mt">
@@ -141,35 +136,6 @@
             <div id="myLeaves" class="list mt"><div class="empty">Memuat…</div></div>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- RIWAYAT -->
-    <div id="view-riwayat" class="hidden">
-      <div class="card">
-        <h2>Riwayat absen saya</h2><p class="small">Ini riwayat absenmu.</p>
-        <div id="historyList" class="list mt"><div class="empty">Memuat riwayat…</div></div>
-      </div>
-    </div>
-
-    <!-- NOTIF -->
-    <div id="view-notif" class="hidden">
-      <div class="card">
-        <h2>Notifikasi</h2><p class="small">Kalau kamu lupa absen pulang, pengingatnya muncul di sini keesokan harinya.</p>
-        <div id="notifList" class="list mt"><div class="empty">Memuat notifikasi…</div></div>
-      </div>
-      <div class="card mt">
-        <h2>Ajukan koreksi lupa pulang</h2>
-        <p class="small">Isi tanggal yang lupa, jam pulang sebenarnya, dan alasan singkat. Tidak perlu foto lagi untuk hari yang sudah lewat.</p>
-        <form id="formCorrection" class="mt">
-          <div class="grid" style="grid-template-columns:1fr 1fr">
-            <div class="field"><label for="corrDate">Tanggal yang lupa</label><input id="corrDate" type="date" required></div>
-            <div class="field"><label for="corrTime">Jam pulang sebenarnya</label><input id="corrTime" type="time" required></div>
-          </div>
-          <div class="field"><label for="corrReason">Alasan singkat</label><textarea id="corrReason" required placeholder="Contoh: lupa tap pulang, langsung perjalanan pulang"></textarea></div>
-          <button class="btn btn-primary btn-block" type="submit">Kirim pengajuan ke admin</button>
-          <div id="corrMsg" class="mt"></div>
-        </form>
       </div>
     </div>
 
