@@ -778,7 +778,7 @@ async function loadAdminRecap(){
     var rows=await fetchRecap(); state.adminRecapRows=rows;
     if(!rows.length){ box.innerHTML='<div class="empty">Belum ada data rekap pada filter ini.</div>'; return; }
     var html='<table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Masuk</th><th>Pulang</th><th>Total</th><th>Lokasi</th><th>Status</th></tr></thead><tbody>';
-    rows.forEach(function(r){ var p=profileMap[r.employee_id]||{}; html+='<tr><td>'+esc(fmtDateID(r.work_date))+'</td><td><b>'+esc(p.full_name||"—")+'</b>'+(p.position?'<br><span class="tiny">'+esc(p.position)+'</span>':"")+'<br><span class="tiny">'+esc(p.email||r.employee_id)+'</span></td><td>'+esc(jakartaTimeStr(r.clock_in))+'<br>'+inBadge(r)+'</td><td>'+esc(jakartaTimeStr(r.clock_out))+'</td><td>'+esc(fmtHours(r.total_hours))+'</td><td>'+(r.clock_in_distance_m!=null?(officeNameOf(r.office_id)?'<span class="tiny">'+esc(officeNameOf(r.office_id))+'</span><br>':'')+locBadge(r.clock_in_distance_m, r.office_id)+(r.clock_in_accuracy_m!=null?'<br><span class="tiny">akurasi ±'+r.clock_in_accuracy_m+' m</span>':"")+(r.clock_in_lat!=null?'<br><a href="'+mapsLink(r.clock_in_lat,r.clock_in_lng)+'" target="_blank" rel="noopener">Maps</a>':""):"—")+'</td><td>'+statusBadge(r)+(r.corrected_via_request?'<br><span class="badge badge-accent">Dikoreksi</span>':"")+'</td></tr>'; });
+    rows.forEach(function(r){ var p=profileMap[r.employee_id]||{}; html+='<tr><td>'+esc(fmtDateID(r.work_date))+'</td><td><b>'+esc(p.full_name||"—")+'</b>'+(p.position?'<br><span class="tiny">'+esc(p.position)+'</span>':"")+'<br><span class="tiny">'+esc(p.email||r.employee_id)+'</span></td><td>'+esc(jakartaTimeStr(r.clock_in))+'<br>'+inBadge(r)+'</td><td>'+esc(jakartaTimeStr(r.clock_out))+'</td><td>'+esc(fmtHours(r.total_hours))+'</td><td>'+(officeNameOf(r.office_id)?esc(officeNameOf(r.office_id)):"—")+(r.clock_in_lat!=null?'<br><a href="'+mapsLink(r.clock_in_lat,r.clock_in_lng)+'" target="_blank" rel="noopener">Maps</a>':"")+'</td><td>'+statusBadge(r)+(r.corrected_via_request?'<br><span class="badge badge-accent">Dikoreksi</span>':"")+'</td></tr>'; });
     box.innerHTML=html+'</tbody></table>';
   }catch(e){ box.innerHTML='<div class="empty">Gagal memuat rekap: '+esc(e.message||String(e))+'</div>'; }
 }
@@ -786,10 +786,10 @@ $("formFilter").addEventListener("submit", function(e){ e.preventDefault(); load
 $("btnCsv").addEventListener("click", async function(){
   try{
     var rows=state.adminRecapRows.length?state.adminRecapRows:await fetchRecap();
-    var head=["Tanggal","Nama","Jabatan","Email","Kantor","Masuk (WIB)","Pulang (WIB)","Total Jam","Status Masuk","Status Hari","Dikoreksi Via Pengajuan","Jarak Masuk (m)","Akurasi Masuk (m)","Jarak Pulang (m)","Akurasi Pulang (m)"];
+    var head=["Tanggal","Nama","Jabatan","Email","Kantor","Masuk (WIB)","Pulang (WIB)","Total Jam","Status Masuk","Status Hari","Dikoreksi Via Pengajuan"];
     function cell(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; }
     var lines=[head.map(cell).join(",")];
-    rows.forEach(function(r){ var p=profileMap[r.employee_id]||{}; lines.push([r.work_date,p.full_name||"",p.position||"",p.email||"",officeNameOf(r.office_id),jakartaTimeStr(r.clock_in),jakartaTimeStr(r.clock_out),r.total_hours==null?"":r.total_hours,r.clock_in_status||"",displayDayStatus(r),r.corrected_via_request?"ya":"tidak",r.clock_in_distance_m==null?"":r.clock_in_distance_m,r.clock_in_accuracy_m==null?"":r.clock_in_accuracy_m,r.clock_out_distance_m==null?"":r.clock_out_distance_m,r.clock_out_accuracy_m==null?"":r.clock_out_accuracy_m].map(cell).join(",")); });
+    rows.forEach(function(r){ var p=profileMap[r.employee_id]||{}; lines.push([r.work_date,p.full_name||"",p.position||"",p.email||"",officeNameOf(r.office_id),jakartaTimeStr(r.clock_in),jakartaTimeStr(r.clock_out),r.total_hours==null?"":r.total_hours,r.clock_in_status||"",displayDayStatus(r),r.corrected_via_request?"ya":"tidak"].map(cell).join(",")); });
     var blob=new Blob(["\ufeff"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
     var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="rekap-presensi.csv"; document.body.appendChild(a); a.click(); a.remove();
     toast("CSV rekap diunduh.");
