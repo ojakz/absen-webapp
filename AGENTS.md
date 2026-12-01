@@ -13,10 +13,11 @@
 - **Live:** https://tes-presensi-pdam.pages.dev
   (old domain https://presensi-8g1.pages.dev still exists — do not use it.)
 - **Repo:** `ojakz/absen-webapp` (private, branch `main`).
-- **Stack:** one plain HTML/CSS/JS file (`index.html`), no framework, no
-  build step. Backend: Supabase project `presensi-coba` (ap-northeast-1):
-  Postgres + Auth + Storage bucket `selfie` (private). Hosting:
-  Cloudflare Pages (static).
+- **Stack:** plain HTML/CSS/JS pages (`index.html`, `riwayat.html`,
+  `notifikasi.html`, `admin.html`) with shared `styles.css` and `app.js`;
+  no framework or build step. Backend: Supabase project `presensi-coba`
+  (ap-northeast-1): Postgres + Auth + Storage bucket `selfie` (private).
+  Hosting: Cloudflare Pages (static).
 - **Owner:** Jack. Planner/reviewer is Carla (chat). The coding agent is
   the hands in VS Code; Carla deploys.
 
@@ -41,26 +42,22 @@
    GPS text in the selfie modal cannot be verified there. Laptop GPS is
    Wi-Fi/IP guessing (city-level) — never trust a laptop distance reading.
 
-## Architecture (as of 30 Nov 2026)
+## Architecture (as of 1 Dec 2026)
 
-- `index.html` holds **all** views as tab-switched divs: Beranda
-  (clock in/out + leave form), Riwayat, Notifikasi, Admin. There is no
-  router and no separate page file yet.
-- CSS and JS are inline in the same file. Supabase session persists in
-  the browser, so moving between pages later will not log the user out.
-- **The split is underway (v1, Dec 2026), one page at a time:** stage 1
-  extracts the inline CSS/JS into `styles.css` + `app.js` (all four tabs
-  stay in `index.html`); then one page per stage (Riwayat, Notifikasi,
-  Admin), each verified working and committed before the next. Target
-  shape: `index.html` (Beranda), `riwayat.html`, `notifikasi.html`,
-  `admin.html`, plus shared files. Login stays on `index.html`; other
-  pages redirect there when there is no session (keeps the Google
-  sign-in redirect URLs in Supabase unchanged). Scripts are classic
-  (no ES modules), in this order: Supabase CDN, `app.js`, then the page
-  script. Tab-switch logic that ran on click (Notifikasi cleanup,
-  reload-on-click) must run on page load in the split pages. Cloudflare
-  Pages serves `riwayat.html` as `/riwayat` — nav active-link highlight
-  must handle both forms, and `/` for home. Service worker cache is
+- `index.html` holds login and Beranda (clock in/out + leave form).
+  Riwayat, Notifikasi, and Admin are separate HTML pages; there is no
+  router.
+- CSS and JS are shared through `styles.css` and `app.js`. Supabase
+  session persists in the browser, so moving between pages does not log
+  the user out. Login stays on `index.html`; other pages redirect there
+  when there is no session (keeps the Google sign-in redirect URLs in
+  Supabase unchanged). Scripts are classic (no ES modules), in this
+  order: Supabase CDN, `app.js`, then the page script.
+- Page-specific behavior that ran on tab click (Notifikasi cleanup /
+  reload and Admin data loading) runs on page load. Cloudflare Pages
+  serves page files without `.html` (for example `/riwayat` and `/admin`);
+  nav active-link highlight must handle both forms, and `/` for home.
+  Service worker cache is
   `presensi-v4` (bumped from v3 so old clients drop stale files).
 - Palette: `#0284c7` (light) / `#7dd3fc` (dark). No green except amber
   warning / red danger as semantic colours. Mobile-first: single column,

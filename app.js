@@ -6,7 +6,7 @@ if (window.supabase && typeof window.supabase.createClient === "function") {
   try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch(e){ sb = null; }
 }
 
-var state = { user:null, profile:null, today:null, adminRecapRows:[], stream:null, selfieBlob:null, selfieAction:null, corrections:[], leaves:[], gps:null, office:null, locations:[], locMap:{} };
+var state = { user:null, profile:null, today:null, stream:null, selfieBlob:null, selfieAction:null, corrections:[], leaves:[], gps:null, office:null, locations:[], locMap:{} };
 var TEMP_FULL_FLEX = true; // Mode preview: absen hari apa saja, jam apa saja (flextime penuh).
 var GPS_HARD_GATE = true; // Absen DITOLAK kalau lokasi terdeteksi di luar radius kantor. Kalau lokasi tidak bisa didapat (GPS mati/ditolak), absen tetap bisa disimpan tanpa lokasi — supaya karyawan tidak terkunci hanya karena GPS-nya gagal.
 
@@ -193,16 +193,11 @@ function setActiveNav(){
   var page="beranda";
   if(/(^|\/)riwayat(\.html)?$/.test(path)) page="riwayat";
   else if(/(^|\/)notifikasi(\.html)?$/.test(path)) page="notifikasi";
+  else if(/(^|\/)admin(\.html)?$/.test(path)) page="admin";
   document.querySelectorAll(".tabbar .tab").forEach(function(a){ a.classList.remove("active"); });
   var active=document.querySelector('.tabbar .tab[data-nav="'+page+'"]');
   if(active) active.classList.add("active");
 }
-document.querySelectorAll(".tab[data-view]").forEach(function(t){ t.addEventListener("click",function(e){
-  e.preventDefault();
-  document.querySelectorAll(".tab[data-view]").forEach(function(x){x.classList.remove("active");}); t.classList.add("active");
-  ["beranda","admin"].forEach(function(v){ var el=$("view-"+v); if(el) el.classList.toggle("hidden", v!==t.dataset.view); });
-  if(t.dataset.view==="admin") loadAdmin();
-});});
 
 /* ---- Data karyawan ---- */
 async function loadAll(){
@@ -400,146 +395,6 @@ bind("btnSaveSelfie", "click", async function(){
     closeSelfie(); await loadToday();
   }catch(err){ $("selfieMsg").innerHTML='<div class="notice notice-danger">'+esc(err.message||String(err))+'</div>'; btn.disabled=false; }
 });
-
-/* ---- Admin ---- */
-var profileMap={};
-async function loadAdmin(){
-  if(!state.profile || state.profile.role!=="admin") return;
-  var profs=await sb.from("profiles").select("*");
-  profileMap={}; if(!profs.error) profs.data.forEach(function(p){ profileMap[p.id]=p; });
-  await loadLocations(); renderLocationAdmin();
-  await Promise.all([loadAdminRecap(), loadAdminCorrections(), loadAdminLeaves(), loadAllowlist()]);
-}
-async function fetchRecap(){
-  var q=sb.from("attendance").select("*").order("work_date",{ascending:false}).limit(500);
-  var from=$("fFrom").value, to=$("fTo").value, st=$("fStatus").value;
-  if(from) q=q.gte("work_date", from); if(to) q=q.lte("work_date", to); if(st) q=q.eq("day_status", st);
-  var res=await q; if(res.error) throw res.error; return res.data||[];
-}
-async function loadAdminRecap(){
-  var box=$("adminRecap");
-  try{
-    var rows=await fetchRecap(); state.adminRecapRows=rows;
-    if(!rows.length){ box.innerHTML='<div class="empty">Belum ada data rekap pada filter ini.</div>'; return; }
-    var html='<table><thead><tr><th>Tanggal</th><th>Karyawan</th><th>Masuk</th><th>Pulang</th><th>Total</th><th>Lokasi</th><th>Status</th></tr></thead><tbody>';
-    rows.forEach(function(r){ var p=profileMap[r.employee_id]||{}; html+='<tr><td>'+esc(fmtDateID(r.work_date))+'</td><td><b>'+esc(p.full_name||"—")+'</b>'+(p.position?'<br><span class="tiny">'+esc(p.position)+'</span>':"")+'<br><span class="tiny">'+esc(p.email||r.employee_id)+'</span></td><td>'+esc(jakartaTimeStr(r.clock_in))+'<br>'+inBadge(r)+'</td><td>'+esc(jakartaTimeStr(r.clock_out))+'</td><td>'+esc(fmtHours(r.total_hours))+'</td><td>'+(officeNameOf(r.office_id)?esc(officeNameOf(r.office_id)):"—")+(r.clock_in_lat!=null?'<br><a href="'+mapsLink(r.clock_in_lat,r.clock_in_lng)+'" target="_blank" rel="noopener">Maps</a>':"")+'</td><td>'+statusBadge(r)+(r.corrected_via_request?'<br><span class="badge badge-accent">Dikoreksi</span>':"")+'</td></tr>'; });
-    box.innerHTML=html+'</tbody></table>';
-  }catch(e){ box.innerHTML='<div class="empty">Gagal memuat rekap: '+esc(e.message||String(e))+'</div>'; }
-}
-bind("formFilter", "submit", function(e){ e.preventDefault(); loadAdminRecap(); });
-bind("btnCsv", "click", async function(){
-  try{
-    var rows=state.adminRecapRows.length?state.adminRecapRows:await fetchRecap();
-    var head=["Tanggal","Nama","Jabatan","Email","Kantor","Masuk (WIB)","Pulang (WIB)","Total Jam","Status Masuk","Status Hari","Dikoreksi Via Pengajuan"];
-    function cell(v){ return '"'+String(v==null?"":v).replace(/"/g,'""')+'"'; }
-    var lines=[head.map(cell).join(",")];
-    rows.forEach(function(r){ var p=profileMap[r.employee_id]||{}; lines.push([r.work_date,p.full_name||"",p.position||"",p.email||"",officeNameOf(r.office_id),jakartaTimeStr(r.clock_in),jakartaTimeStr(r.clock_out),r.total_hours==null?"":r.total_hours,r.clock_in_status||"",displayDayStatus(r),r.corrected_via_request?"ya":"tidak"].map(cell).join(",")); });
-    var blob=new Blob(["\ufeff"+lines.join("\n")],{type:"text/csv;charset=utf-8"});
-    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="rekap-presensi.csv"; document.body.appendChild(a); a.click(); a.remove();
-    toast("CSV rekap diunduh.");
-  }catch(e){ toast("Export CSV gagal: "+(e.message||e)); }
-});
-async function loadAdminCorrections(){
-  var box=$("adminCorrections");
-  var res=await sb.from("correction_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
-  if(res.error){ box.innerHTML='<div class="empty">Gagal memuat: '+esc(res.error.message)+'</div>'; return; }
-  if(!res.data.length){ box.innerHTML='<div class="empty">Tidak ada pengajuan pending.</div>'; return; }
-  box.innerHTML=res.data.map(function(c){ var p=profileMap[c.employee_id]||{};
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||c.employee_id)+'</div><div class="small">'+esc(fmtDateID(c.work_date))+' · pulang sebenarnya '+esc(jakartaTimeStr(c.actual_clock_out))+'<br>'+esc(c.reason)+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-approve="'+esc(c.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-reject="'+esc(c.id)+'" style="padding:9px 12px">Tolak</button></div></div>';
-  }).join("");
-  box.querySelectorAll("[data-approve]").forEach(function(b){ b.addEventListener("click", function(){ reviewCorrection(b.dataset.approve,true); }); });
-  box.querySelectorAll("[data-reject]").forEach(function(b){ b.addEventListener("click", function(){ reviewCorrection(b.dataset.reject,false); }); });
-}
-async function reviewCorrection(id, approve){
-  var cRes=await sb.from("correction_requests").select("*").eq("id", id).single();
-  if(cRes.error){ toast("Gagal membaca pengajuan: "+cRes.error.message); return; }
-  var c=cRes.data; var nowIso=new Date().toISOString();
-  if(approve){
-    var attRes=await sb.from("attendance").select("*").eq("id", c.attendance_id).single();
-    if(attRes.error||!attRes.data||!attRes.data.clock_in){ toast("Record absen terkait tidak ditemukan / belum ada jam masuk."); return; }
-    var total=Math.round(((new Date(c.actual_clock_out)-new Date(attRes.data.clock_in))/3600000)*100)/100;
-    var upd=await sb.from("attendance").update({ clock_out:c.actual_clock_out, total_hours:total, day_status: total>=8?"lengkap":"jam_kurang", corrected_via_request:true }).eq("id", c.attendance_id);
-    if(upd.error){ toast("Gagal memperbarui absen: "+upd.error.message); return; }
-  }
-  var rev=await sb.from("correction_requests").update({ status: approve?"approved":"rejected", reviewed_by:state.user.id, reviewed_at:nowIso }).eq("id", id);
-  if(rev.error){ toast("Gagal menyimpan keputusan: "+rev.error.message); return; }
-  toast(approve?"Pengajuan disetujui. Record diperbarui & ditandai dikoreksi via pengajuan.":"Pengajuan ditolak. Record tetap tidak lengkap.");
-  loadAdminCorrections(); loadAdminRecap(); if($("notifBadge")) loadNotificationsAndCorrections();
-}
-async function loadAdminLeaves(){
-  var box=$("adminLeaves");
-  var res=await sb.from("leave_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
-  if(res.error){ box.innerHTML='<div class="empty">Gagal memuat: '+esc(res.error.message)+'</div>'; return; }
-  if(!res.data.length){ box.innerHTML='<div class="empty">Tidak ada pengajuan pending.</div>'; return; }
-  box.innerHTML=res.data.map(function(l){ var p=profileMap[l.employee_id]||{};
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||l.employee_id)+'</div><div class="small">'+esc(leaveLabel(l.type))+' · '+esc(fmtDateID(l.work_date))+'<br>'+esc(l.reason)+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-leave-approve="'+esc(l.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-leave-reject="'+esc(l.id)+'" style="padding:9px 12px">Tolak</button></div></div>';
-  }).join("");
-  box.querySelectorAll("[data-leave-approve]").forEach(function(b){ b.addEventListener("click", function(){ reviewLeave(b.dataset.leaveApprove,true); }); });
-  box.querySelectorAll("[data-leave-reject]").forEach(function(b){ b.addEventListener("click", function(){ reviewLeave(b.dataset.leaveReject,false); }); });
-}
-async function reviewLeave(id, approve){
-  var lRes=await sb.from("leave_requests").select("*").eq("id", id).single();
-  if(lRes.error){ toast("Gagal membaca pengajuan: "+lRes.error.message); return; }
-  var l=lRes.data; var nowIso=new Date().toISOString();
-  if(approve){
-    var attRes=await sb.from("attendance").select("*").eq("employee_id", l.employee_id).eq("work_date", l.work_date).maybeSingle();
-    if(attRes.error){ toast("Gagal memeriksa absen: "+attRes.error.message); return; }
-    if(attRes.data){ toast("Hari itu sudah ada record absen, jadi pengajuan ini tidak bisa disetujui. Tolak saja kalau memang tidak berlaku."); return; }
-    var ins=await sb.from("attendance").insert({ employee_id:l.employee_id, work_date:l.work_date, day_status:l.type, clock_in:null, clock_out:null, total_hours:null, clock_in_status:null });
-    if(ins.error){ toast("Gagal mencatat hari izin: "+ins.error.message); return; }
-  }
-  var rev=await sb.from("leave_requests").update({ status: approve?"approved":"rejected", reviewed_by:state.user.id, reviewed_at:nowIso }).eq("id", id);
-  if(rev.error){ toast("Gagal menyimpan keputusan: "+rev.error.message); return; }
-  toast(approve?"Pengajuan disetujui. Hari itu tercatat sebagai "+leaveLabel(l.type)+".":"Pengajuan ditolak.");
-  loadAdminLeaves(); loadAdminRecap(); if($("notifBadge")) loadNotificationsAndCorrections();
-}
-async function loadAllowlist(){
-  var box=$("allowList");
-  var res=await sb.from("allowlist").select("*").order("created_at",{ascending:true});
-  if(res.error){ box.innerHTML='<div class="empty">Gagal memuat daftar karyawan: '+esc(res.error.message)+'</div>'; return; }
-  if(!res.data.length){ box.innerHTML='<div class="empty">Daftar karyawan masih kosong.</div>'; return; }
-  box.innerHTML=res.data.map(function(a){ return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(a.full_name)+'</div><div class="small">'+(a.position?esc(a.position)+' · ':"")+(a.office_id&&officeNameOf(a.office_id)?esc(officeNameOf(a.office_id))+' · ':"")+esc(a.email)+'</div></div><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></div>'; }).join("");
-}
-bind("formAllowlist", "submit", async function(e){
-  e.preventDefault(); var msg=$("allowMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
-  var payload={ email:$("alEmail").value.trim().toLowerCase(), full_name:$("alName").value.trim(), position:$("alPosition").value.trim()||null, role:$("alRole").value.trim()||"employee", office_id:$("alOffice").value||null };
-  var res=await sb.from("allowlist").upsert(payload);
-  if(res.error){ msg.innerHTML='<div class="notice notice-danger">Gagal: '+esc(res.error.message)+'</div>'; return; }
-  msg.innerHTML='<div class="notice notice-info">Ditambahkan. Karyawan itu sekarang bisa login / daftar sendiri dengan email tersebut.</div>';
-  e.target.reset(); $("alRole").value="employee"; loadAllowlist();
-});
-
-/* ---- Kantor / lokasi kerja (multi-kantor) ---- */
-function renderLocationAdmin(){
-  var box=$("locList");
-  if(!state.locations.length){ box.innerHTML='<div class="empty">Belum ada kantor. Tambahkan lewat form di atas.</div>'; }
-  else{
-    box.innerHTML=state.locations.map(function(l){
-      return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(l.name)+'</div><div class="small">'+esc(l.lat)+', '+esc(l.lng)+' · radius '+esc(l.radius_m)+' m</div></div><button class="btn btn-danger" type="button" data-del-loc="'+esc(l.id)+'" style="padding:9px 12px">Hapus</button></div>';
-    }).join("");
-    box.querySelectorAll("[data-del-loc]").forEach(function(b){ b.addEventListener("click", function(){ deleteLocation(b.dataset.delLoc); }); });
-  }
-  var sel=$("alOffice"); var cur=sel.value;
-  sel.innerHTML='<option value="">Pilih kantor…</option>'+state.locations.map(function(l){ return '<option value="'+esc(l.id)+'">'+esc(l.name)+'</option>'; }).join("");
-  if(cur) sel.value=cur;
-}
-bind("formLocation", "submit", async function(e){
-  e.preventDefault(); var msg=$("locMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
-  var payload={ name:$("locName").value.trim(), lat:parseFloat($("locLat").value), lng:parseFloat($("locLng").value), radius_m:parseInt($("locRadius").value,10)||50 };
-  if(!payload.name||isNaN(payload.lat)||isNaN(payload.lng)){ msg.innerHTML='<div class="notice notice-danger">Nama, latitude, dan longitude wajib diisi dengan angka yang benar.</div>'; return; }
-  var res=await sb.from("work_locations").insert(payload);
-  if(res.error){ msg.innerHTML='<div class="notice notice-danger">Gagal: '+esc(res.error.message)+'</div>'; return; }
-  msg.innerHTML='<div class="notice notice-info">Kantor ditambahkan.</div>';
-  e.target.reset(); $("locRadius").value="50"; await loadLocations(); renderLocationAdmin();
-});
-async function deleteLocation(id){
-  var used1=await sb.from("profiles").select("id").eq("office_id", id).limit(1);
-  var used2=await sb.from("allowlist").select("email").eq("office_id", id).limit(1);
-  if((used1.data&&used1.data.length)||(used2.data&&used2.data.length)){ toast("Kantor ini masih dipakai karyawan, jadi tidak bisa dihapus. Pindahkan dulu karyawannya ke kantor lain."); return; }
-  var del=await sb.from("work_locations").delete().eq("id", id);
-  if(del.error){ toast("Gagal menghapus: "+del.error.message); return; }
-  toast("Kantor dihapus."); await loadLocations(); renderLocationAdmin();
-}
 
 /* ---- Init ---- */
 (async function init(){
