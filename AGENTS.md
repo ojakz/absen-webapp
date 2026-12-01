@@ -57,6 +57,8 @@
   reload and Admin data loading) runs on page load. Cloudflare Pages
   serves page files without `.html` (for example `/riwayat` and `/admin`);
   nav active-link highlight must handle both forms, and `/` for home.
+- `admin.html` is a one-page dashboard with a left sidebar (five sections); hamburger/slide-in is mobile-only.
+- A shared loading overlay in `app.js` runs on all four pages; it shows on same-origin navigation and hides on `pageshow`.
   Service worker cache is
   `presensi-v4` (bumped from v3 so old clients drop stale files).
 - Palette: `#0284c7` (light) / `#7dd3fc` (dark). No green except amber

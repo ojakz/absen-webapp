@@ -6,7 +6,7 @@
    all POSTs — always goes to the network and is never cached, so login,
    selfie upload and attendance can never serve a stale or offline copy.
    Bump CACHE on any sw.js change so old clients drop the previous cache. */
-const CACHE = 'presensi-v4';
+const CACHE = 'presensi-v5';
 const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest', '/styles.css', '/app.js', '/riwayat', '/riwayat.html', '/notifikasi', '/notifikasi.html', '/admin', '/admin.html'];
 
 self.addEventListener('install', (event) => {

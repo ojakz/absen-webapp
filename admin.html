@@ -33,28 +33,44 @@
       <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
     </nav>
 
-    <div id="view-admin">
-      <div class="grid">
-        <div class="card">
-          <h2>Rekap karyawan</h2>
-          <form id="formFilter" class="flex mt" style="align-items:end">
-            <div style="flex:1;min-width:150px"><label for="fFrom">Dari tanggal</label><input id="fFrom" type="date"></div>
-            <div style="flex:1;min-width:150px"><label for="fTo">Sampai tanggal</label><input id="fTo" type="date"></div>
-            <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option></select></div>
-            <button class="btn btn-primary" type="submit">Terapkan</button>
-            <button class="btn btn-ghost" type="button" id="btnCsv">Export CSV</button>
-          </form>
-          <div id="adminRecap" class="table-wrap mt"><div class="empty">Memuat rekap…</div></div>
-        </div>
-        <div class="grid grid-2">
+    <div id="view-admin" class="admin-layout">
+      <aside id="adminSidebar" class="admin-sidebar" aria-label="Menu admin">
+        <div class="admin-sidebar-title">Menu admin</div>
+        <button class="admin-section-btn active" type="button" data-section="recap">Rekap Laporan Absen</button>
+        <button class="admin-section-btn" type="button" data-section="corrections">Perbaikan Absen</button>
+        <button class="admin-section-btn" type="button" data-section="leaves">Perizinan</button>
+        <button class="admin-section-btn" type="button" data-section="biodata">List Biodata Karyawan</button>
+        <button class="admin-section-btn" type="button" data-section="locations">Daftar Lokasi Absen</button>
+      </aside>
+      <div id="adminBackdrop" class="admin-backdrop hidden" aria-hidden="true"></div>
+      <main class="admin-content">
+        <button id="btnAdminMenu" class="btn btn-ghost admin-menu-btn" type="button" aria-controls="adminSidebar" aria-expanded="false">☰ Menu</button>
+        <section class="admin-section" data-section="recap">
+          <div class="card">
+            <h2>Rekap karyawan</h2>
+            <form id="formFilter" class="flex mt" style="align-items:end">
+              <div style="flex:1;min-width:150px"><label for="fFrom">Dari tanggal</label><input id="fFrom" type="date"></div>
+              <div style="flex:1;min-width:150px"><label for="fTo">Sampai tanggal</label><input id="fTo" type="date"></div>
+              <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option></select></div>
+              <button class="btn btn-primary" type="submit">Terapkan</button>
+              <button class="btn btn-ghost" type="button" id="btnCsv">Export CSV</button>
+            </form>
+            <div id="adminRecap" class="table-wrap mt"><div class="empty">Memuat rekap…</div></div>
+          </div>
+        </section>
+        <section class="admin-section hidden" data-section="corrections">
           <div class="card">
             <h2>Pengajuan koreksi — pending</h2><p class="small">Setujui untuk memperbarui hari itu dan menandainya sudah dikoreksi.</p>
             <div id="adminCorrections" class="list mt"><div class="empty">Memuat…</div></div>
           </div>
+        </section>
+        <section class="admin-section hidden" data-section="leaves">
           <div class="card">
             <h2>Pengajuan izin — pending</h2><p class="small">Setujui untuk mencatat hari itu sebagai izin / sakit / istirahat. Kalau hari itu sudah ada absen masuk, pengajuan tidak bisa disetujui.</p>
             <div id="adminLeaves" class="list mt"><div class="empty">Memuat…</div></div>
           </div>
+        </section>
+        <section class="admin-section hidden" data-section="biodata">
           <div class="card">
             <h2>Karyawan yang bisa masuk</h2><p class="small">Daftarkan email karyawan di sini. Setelah itu mereka bisa masuk atau daftar sendiri. Kata sandi mereka bukan urusan admin.</p>
             <form id="formAllowlist" class="mt">
@@ -66,8 +82,10 @@
               <button class="btn btn-primary btn-block" type="submit">Tambah karyawan</button>
               <div id="allowMsg" class="mt"></div>
             </form>
-            <div id="allowList" class="list mt"><div class="empty">Memuat daftar karyawan…</div></div>
+            <div id="allowList" class="table-wrap mt"><div class="empty">Memuat daftar karyawan…</div></div>
           </div>
+        </section>
+        <section class="admin-section hidden" data-section="locations">
           <div class="card">
             <h2>Kantor / lokasi kerja</h2><p class="small">Daftar kantor PDAM dengan koordinat + radius GPS. Karyawan dicek lokasinya ke kantor yang di-assign ke dia.</p>
             <form id="formLocation" class="mt">
@@ -82,8 +100,8 @@
             </form>
             <div id="locList" class="list mt"><div class="empty">Memuat daftar kantor…</div></div>
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
   </section>
 </div>
@@ -95,6 +113,29 @@
 <script>
 var profileMap={};
 state.adminRecapRows=[];
+function setAdminSection(name){
+  document.querySelectorAll(".admin-section").forEach(function(s){ s.classList.toggle("hidden", s.dataset.section!==name); });
+  document.querySelectorAll(".admin-section-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.section===name); });
+  closeAdminSidebar();
+}
+function openAdminSidebar(){
+  var s=$("adminSidebar"), b=$("btnAdminMenu");
+  if(s) s.classList.add("open");
+  if(b) b.setAttribute("aria-expanded","true");
+}
+function closeAdminSidebar(){
+  var s=$("adminSidebar"), b=$("btnAdminMenu");
+  if(s) s.classList.remove("open");
+  if(b) b.setAttribute("aria-expanded","false");
+}
+function toggleAdminSidebar(){
+  var s=$("adminSidebar");
+  if(s && s.classList.contains("open")) closeAdminSidebar(); else openAdminSidebar();
+}
+document.querySelectorAll(".admin-section-btn").forEach(function(b){ b.addEventListener("click", function(){ setAdminSection(b.dataset.section); }); });
+bind("btnAdminMenu","click",toggleAdminSidebar);
+bind("adminBackdrop","click",closeAdminSidebar);
+document.addEventListener("keydown", function(e){ if(e.key==="Escape") closeAdminSidebar(); });
 async function loadAdmin(){
   if(!state.profile || state.profile.role!=="admin") return;
   var profs=await sb.from("profiles").select("*");
@@ -190,7 +231,12 @@ async function loadAllowlist(){
   var res=await sb.from("allowlist").select("*").order("created_at",{ascending:true});
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat daftar karyawan: '+esc(res.error.message)+'</div>'; return; }
   if(!res.data.length){ box.innerHTML='<div class="empty">Daftar karyawan masih kosong.</div>'; return; }
-  box.innerHTML=res.data.map(function(a){ return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(a.full_name)+'</div><div class="small">'+(a.position?esc(a.position)+' · ':"")+(a.office_id&&officeNameOf(a.office_id)?esc(officeNameOf(a.office_id))+' · ':"")+esc(a.email)+'</div></div><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></div>'; }).join("");
+  var html='<table><thead><tr><th>Nama</th><th>NIK</th><th>No. HP/WA</th><th>Alamat</th><th>Jabatan</th><th>Kantor</th><th>Email</th><th>Role</th></tr></thead><tbody>';
+  res.data.forEach(function(a){
+    var office=a.office_id&&officeNameOf(a.office_id)?officeNameOf(a.office_id):"—";
+    html+='<tr><td><b>'+esc(a.full_name)+'</b></td><td>—</td><td>—</td><td>—</td><td>'+esc(a.position||"—")+'</td><td>'+esc(office)+'</td><td>'+esc(a.email)+'</td><td><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></td></tr>';
+  });
+  box.innerHTML=html+'</tbody></table>';
 }
 bind("formAllowlist", "submit", async function(e){
   e.preventDefault(); var msg=$("allowMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';

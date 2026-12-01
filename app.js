@@ -52,6 +52,40 @@ function $(id){ return document.getElementById(id); }
 function bind(id, type, fn){ var el=$(id); if(el) el.addEventListener(type, fn); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
 function toast(msg){ var t=$("toast"); if(!t) return; t.textContent=msg; t.classList.add("show"); setTimeout(function(){t.classList.remove("show");},4200); }
+(function initPageLoading(){
+  var overlay=document.createElement("div");
+  overlay.id="pageLoading";
+  overlay.className="page-loading hidden";
+  overlay.setAttribute("role","status");
+  overlay.setAttribute("aria-live","polite");
+  overlay.innerHTML='<div><span class="spin" style="width:30px;height:30px;border-width:4px"></span><div style="margin-top:12px;font-weight:800">Memuat halaman…</div></div>';
+  document.body.appendChild(overlay);
+  var timer=null;
+  function setPageLoading(on){
+    var el=$("pageLoading"); if(!el) return;
+    el.classList.toggle("hidden", !on);
+    if(timer){ clearTimeout(timer); timer=null; }
+    if(on) timer=setTimeout(function(){ el.classList.add("hidden"); timer=null; },10000);
+  }
+  function pagePath(path){
+    var p=String(path||"").replace(/\/+$/,"");
+    if(p==="/index") p="";
+    return p.replace(/\.html$/,"")||"/";
+  }
+  document.addEventListener("click", function(e){
+    if(e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return;
+    var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;
+    if(!a||a.hasAttribute("data-view")||a.hasAttribute("download")) return;
+    if((a.target||"").toLowerCase()==="_blank") return;
+    var href=a.getAttribute("href")||"";
+    if(!href||href.charAt(0)==="#") return;
+    var url; try{ url=new URL(href, location.href); }catch(err){ return; }
+    if(url.origin!==location.origin) return;
+    if(pagePath(url.pathname)===pagePath(location.pathname)) return;
+    setPageLoading(true);
+  }, true);
+  window.addEventListener("pageshow", function(){ setPageLoading(false); });
+})();
 function showAuthError(msg){ var e=$("authError"); if(!e) return; e.innerHTML=esc(msg); e.classList.remove("hidden"); }
 function clearAuthError(){ var e=$("authError"); if(e) e.classList.add("hidden"); }
 
