@@ -1,152 +1,93 @@
-# Presensi — Aplikasi Absensi PDAM Tirta Ogan (Preview)
+# Presensi — Aplikasi Absensi PDAM Tirta Ogan
 
-Aplikasi absensi karyawan berbasis web: login Google / email, selfie saat absen
-masuk dan pulang, rekap admin, pengajuan koreksi, dan notifikasi lupa absen pulang.
+Aplikasi absensi karyawan berbasis web (PWA): login email/Google, absen
+masuk–istirahat–pulang dengan selfie + GPS, pengajuan izin/sakit, koreksi
+absen, kalender absen & hari libur, dan dashboard admin.
 
-**Status:** preview / prototipe. Live di https://tes-presensi-pdam.pages.dev
-(dulu: https://presensi-8g1.pages.dev — masih aktif sebagai cadangan).
+**Status:** v1 fitur lengkap, tahap pra-rollout. Live di
+https://tes-presensi-pdam.pages.dev (staging; produksi dipisah saat rollout
+resmi — project Supabase baru + domain resmi).
 
-**Sinkron terakhir:** 30 Nov 2026 — repo ini sudah sama dengan kode live
-(`index.html`, md5 cocok dengan file live). Commit GitHub sebelum sinkron
-ini: `71a0a1a` (25 Nov 2026) — isinya versi sebelum PWA / GPS /
-multi-kantor / izin, jadi jangan pakai commit itu sebagai acuan.
+**Sinkron terakhir:** 14 Des 2026.
 
-## Teknologi
+## Fitur
 
-- Satu file HTML/CSS/JS polos (`index.html`), tanpa framework, tanpa build step.
-- Backend: Supabase (Postgres + Auth + Storage). Browser bicara langsung ke Supabase.
-- Hosting: Cloudflare Pages (static).
-- Kamera: `getUserMedia` + kompresi canvas. Foto selfie disimpan sementara di
-  bucket Storage `selfie` (privat).
+- **Absen masuk / istirahat / pulang** — selfie wajib + GPS dengan hard gate
+  radius kantor (100 m); di luar radius ditolak, tanpa lokasi tetap tersimpan
+  (strict gate menyusul). Istirahat sekali sehari, dua tombol, auto-close
+  kalau lupa absen masuk istirahat lalu langsung pulang.
+- **Multi-kantor** — 17 lokasi kerja terdaftar; tiap karyawan di-assign satu
+  kantor. Belum di-assign = "Belum di-assign", GPS gate mati untuk pegawai itu.
+- **Izin / sakit / istirahat (sehari penuh)** — pengajuan dari Beranda,
+  admin menyetujui/menolak.
+- **Koreksi absen** — lupa absen pulang → notifikasi + pengajuan koreksi,
+  admin menyetujui/menolak, ditandai `corrected_via_request`.
+- **Kalender absen** di Riwayat — per bulan, tanggal merah (libur nasional,
+  cuti bersama, Sabtu–Minggu), warna status (lengkap/telat/izin/sakit/bolong),
+  daftar hari libur bulan itu. Data libur di tabel `holidays` (seed SKB
+  3 Menteri 2026), admin kelola lewat section "Kalender Libur".
+- **Dashboard admin** — sidebar: Rekap (+ ekspor CSV 13 kolom), Perbaikan
+  Absen, Perizinan, List Biodata Karyawan (edit kantor/jabatan/role, reset
+  password), Daftar Lokasi Absen, Kalender Libur.
+- **Manage account** — halaman Akun, ganti password (minta password lama),
+  paksa ganti saat login pertama, reset password oleh admin via Edge Function
+  `admin-reset-password`.
+- **76 akun pegawai** sudah dibuat (email `nama@perumda.id`, password awal
+  bersama, wajib ganti login pertama). 7 pegawai belum di-assign kantor.
 
-## Isi repo
+## Keamanan (hardening 14 Des 2026)
 
-| File | Keterangan |
-|---|---|
-| `index.html` | Seluruh aplikasi (UI + logika). Ini file yang di-deploy. |
-| `favicon.png` | Ikon aplikasi 512px (jam biru + centang). |
-| `icon-192.png` | Ikon PWA 192px (dipakai manifest + service worker). |
-| `manifest.webmanifest` | Manifest PWA — aktif, tombol Install ada di header + layar login. |
-| `sw.js` | Service worker PWA — aktif, HTML network-first (cache v3). |
-| `supabase-schema.sql` | Skema database: `allowlist`, `profiles`, `app_config`, `attendance`, `correction_requests`, `notifications`, `leave_requests`, `work_locations`, bucket `selfie`, dan RLS. |
-| `docs/roles-draft.md` | Draft kasar role & hak akses PDAM (v0.1) — jabatan vs role vs unit. |
+- Karyawan tidak bisa menulis `profiles`/`attendance` langsung (RLS);
+  semua lewat RPC server-side: `ensure_my_profile`, `clock_in`, `clock_out`,
+  `break_out`, `break_in`, `clear_must_change_password`. Jam dan jarak GPS
+  dihitung server; selfie write-once (nama file unik, `upsert:false`,
+  maks 500 KB JPEG, bucket privat).
+- Pengajuan koreksi/izin hanya bisa dibuat berstatus `pending`.
+- Flag `full_flex` / `gps_hard_gate` / `require_location` di `app_config`
+  (server menentukan; flag di `app.js` hanya cermin).
+- Header keamanan via `_headers`; `app.js`/`styles.css` network-first di
+  service worker.
+- Confirm email **tetap OFF**: email pegawai dummy (domain tidak menerima
+  email); pengaman sebenarnya allowlist + cek server di `ensure_my_profile`.
+- SQL: `supabase/migrations/002_security_hardening.sql` (versi adaptasi).
+  Aturan backend untuk agent ada di `AGENTS.md` — baca sebelum mengubah RLS.
 
-## Spek singkat
+## Teknologi & struktur
 
-- Flextime 08:00–16:00, mulai 08:00–09:00, wajib 8 jam. Setelah 09:00
-  terlambat; pulang lebih awal = jam kurang.
-- **Mode preview saat ini:** `TEMP_FULL_FLEX = true` di `index.html` — absen
-  hari apa saja, jam apa saja, tanpa status terlambat / jam kurang.
-  Kembalikan ke aturan normal dengan mengubah flag itu jadi `false`
-  (jangan deploy backup lama — backup itu dibuat sebelum favicon ada).
-- Selfie wajib saat absen masuk DAN pulang.
-- Lupa absen pulang: notifikasi di aplikasi keesokan harinya + pengajuan
-  koreksi (tanggal, jam pulang sebenarnya, alasan). Admin menyetujui /
-  menolak; yang disetujui ditandai `corrected_via_request`.
-- **GPS + hard gate (aktif sejak 30 Nov 2026, 12:51 WIB).** Jack menyalakan
-  "absensi minimal radius lokasi" — absen masuk/pulang **ditolak** kalau
-  posisi HP terdeteksi di luar radius kantornya. Kalau lokasi tidak bisa
-  didapat sama sekali (GPS mati / izin ditolak), absen tetap bisa disimpan
-  tanpa lokasi. Jarak + akurasi GPS dicatat di database dan tampil di
-  riwayat, rekap admin, dan CSV (badge "Di lokasi" / "Di luar lokasi").
-  Radius semua kantor **100 m** sejak 30 Nov 2026. Lokasi saat ini tampil
-  di modal selfie (koordinat + jarak + link Maps). Flag-nya:
-  `GPS_HARD_GATE = true` di `index.html` — jangan dimatikan tanpa
-  keputusan Jack (pagi 30 Nov modenya masih "tandai saja").
-- **Multi-kantor.** Tabel `work_locations`: Kantor Pusat PDAM Tirta Ogan
-  (-3.2411125, 104.6831406), IPA Indralaya (-3.2305, 104.7052),
-  IPA Tanjung Raja (-3.1804, 104.6501). Tiap karyawan di-assign satu kantor
-  lewat `allowlist` / `profiles.office_id`; GPS dicek ke kantornya.
-  Admin kelola daftar kantor di tab Admin.
-- **Izin / sakit / istirahat.** Karyawan mengajukan satu hari penuh dari
-  form di Beranda; admin menyetujui / menolak di tab Admin. Hari yang
-  disetujui tercatat sesuai jenisnya (bukan alpa) dan tombol absen hari itu
-  nonaktif.
-- **PWA aktif.** Manifest + service worker sudah dipasang dan live
-  (deployment `446120f3`, 30 Nov). Install lewat tombol 📲 di header /
-  layar login, atau menu browser "Install aplikasi".
-- Role saat ini di aplikasi: `admin` dan `employee` (kolom `role`).
-  Jabatan tampil terpisah di kolom `position` (mis. "Operator IPA") —
-  jabatan hanya tampilan, hak akses tetap ikut `role`.
-  Role PDAM yang direncanakan (5 role): lihat `docs/roles-draft.md`.
-
-## Jalankan lokal
-
-Tidak perlu install apa-apa. Dari folder repo:
-
-```bash
-python3 -m http.server 8000
-```
-
-Lalu buka http://localhost:8000 — tampilannya jalan, tapi **login Google
-tidak akan bekerja dari localhost** sebelum `http://localhost:8000/**`
-ditambahkan ke Redirect URLs di dashboard Supabase. Untuk sekadar cek
-tampilan, cukup buka file-nya langsung di browser. Login selalu dites
-di domain Pages yang sudah ter-deploy.
-
-## Setup Supabase (sekali saja, sudah selesai untuk project ini)
-
-1. Jalankan `supabase-schema.sql` di SQL Editor.
-2. Isi `allowlist` dengan email + nama + jabatan + role karyawan.
-3. Dashboard → Authentication → URL Configuration:
-   - Site URL: `https://tes-presensi-pdam.pages.dev`
-   - Redirect URLs: tambahkan `https://tes-presensi-pdam.pages.dev/**`
-4. Google provider aktif; login mengandalkan Site URL di atas.
-
-Project Supabase: `presensi-coba` (ap-northeast-1).
-Free tier bisa pause sendiri kalau ~2 minggu tidak dipakai — restore dari
-dashboard, data tetap utuh.
+- HTML/CSS/JS polos, tanpa framework/build step. Halaman terpisah:
+  `index.html` (login + Beranda), `riwayat.html`, `notifikasi.html`,
+  `admin.html`, `akun.html`, berbagi `styles.css` + `app.js` (classic
+  scripts: Supabase CDN → `app.js` → script halaman).
+- Backend Supabase (Postgres + Auth + Storage + Edge Function), project
+  `presensi-coba` (ap-northeast-1). Hosting Cloudflare Pages.
+- PWA: `manifest.webmanifest` + `sw.js` (HTML/app.js/styles network-first).
+  **Setiap halaman baru wajib masuk regex network-first di `sw.js`** —
+  kalau tidak, navigasi kena ERR_FAILED (pernah kejadian di `/akun.html`).
+- Mode saat ini: `full_flex = true` (absen hari/jam apa saja, tanpa status
+  telat/jam kurang) sampai jam kerja resmi diberlakukan.
 
 ## Deploy
 
-**Opsi A — lewat Carla (saat ini):** push ke GitHub, kabari Carla
-(kirim link repo / file / zip), Carla yang deploy ke Cloudflare Pages.
+Push ke GitHub, lalu deploy manual ke Cloudflare Pages (Carla). Auto-deploy
+GitHub ↔ Cloudflare belum diputuskan. File yang di-deploy: semua halaman +
+`styles.css`, `app.js`, `sw.js`, `manifest.webmanifest`, `favicon.png`,
+`icon-192.png`, `_headers`.
 
-**Opsi B — otomatis dari GitHub:** di dashboard Cloudflare → Pages →
-project `tes-presensi-pdam` → Settings → Builds & deployments → sambungkan
-repo GitHub ini. Setiap push ke branch utama langsung ter-deploy.
-Build command dikosongkan saja (tidak ada build step); output directory `/`.
+## Roadmap
 
-## Aturan keamanan — baca sebelum commit
+- Assign 7 pegawai yang belum punya kantor; strict GPS gate
+  (`require_location = true`); matikan `full_flex` saat jam kerja resmi siap.
+- Pisah staging/produksi saat rollout: project Supabase baru (skema + seed +
+  akun dibuat ulang password awal baru), domain resmi PDAM (subdomain absen
+  via Cloudflare Pages custom domain), email perusahaan bila diputuskan.
+- Keputusan Direktur: scope (absensi saja vs HRIS) + platform (PWA vs native).
+- Nanti: biodata asli (NIK/HP/alamat), koreksi istirahat, statistik dashboard,
+  Flutter v2 (backend Supabase yang sama), Supabase Pro.
 
-- **Repo ini PRIVATE.** `index.html` berisi Supabase publishable key
-  (memang dirancang untuk dipakai di client, tapi tetap jangan diumbar).
+## Aturan keamanan repo
+
+- **Repo PRIVATE.** Publishable key Supabase di client memang dirancang untuk
+  itu, tapi jangan diumbar.
 - **JANGAN PERNAH commit** `service_role` key, password database, token,
-  atau file `.env`. Tidak ada yang seperti itu di repo ini — jaga supaya
-  tetap begitu.
+  atau `.env`. Jangan tempel secret ke prompt AI mana pun.
 - Sebelum kerja besar: `git commit` dulu sebagai checkpoint.
-- Jangan tempel isi `.env` / token / password ke prompt AI mana pun,
-  termasuk Codex.
-
-## Sinkronisasi repo ↔ live
-
-Sumber kebenaran untuk deploy adalah file live
-(`presensi-v2.html` + `manifest.webmanifest` + `sw.js` + `icon-192.png`),
-bukan repo — repo bisa ketinggalan kalau ada deploy langsung. Sebelum
-mulai kerja besar di VS Code, samakan dulu: salin file live ke repo
-(`presensi-v2.html` → `index.html`, dst.), cek `node --check` pada
-`<script>` di `index.html`, lalu commit + push.
-
-Perhatian saat push: file biner **harus ikut** — `favicon.png` dan
-`icon-192.png`. Push 25 Nov 2026 (`71a0a1a`) tidak membawa `favicon.png`
-(manifest mereferensikannya, jadi clone dari commit itu kekurangan ikon).
-
-## Alur kerja dengan Codex (VS Code)
-
-1. Buka folder ini di VS Code, buka terminal, jalankan `codex`.
-2. Minta Codex mengerjakan satu tugas kecil (satu fitur / satu perbaikan).
-3. Review diff-nya di VS Code sebelum menerima.
-4. `git commit` + `git push` kalau sudah oke, lalu kabari Carla untuk deploy.
-
-## Git — pertama kali
-
-Repo ini sudah ada di GitHub (`ojakz/absen-webapp`, private, branch `main`).
-Clone, jangan `git init`:
-
-```bash
-git clone https://github.com/ojakz/absen-webapp.git
-cd absen-webapp
-```
-
-`favicon.png` dan `icon-192.png` tidak ikut push dari snapshot (biner) —
-tambahkan dari `presensi-repo.zip` setelah clone, lalu commit seperti biasa.
