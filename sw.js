@@ -6,7 +6,7 @@
    all POSTs — always goes to the network and is never cached, so login,
    selfie upload and attendance can never serve a stale or offline copy.
    Bump CACHE on any sw.js change so old clients drop the previous cache. */
-const CACHE = 'presensi-v8';
+const CACHE = 'presensi-v9';
 const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest', '/styles.css', '/app.js', '/riwayat', '/riwayat.html', '/notifikasi', '/notifikasi.html', '/admin', '/admin.html', '/akun', '/akun.html'];
 
 self.addEventListener('install', (event) => {
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (!SHELL.includes(url.pathname)) return;
   // HTML: network first, cache only when offline.
-  if (url.pathname === '/' || /^\/(riwayat|notifikasi|admin)(\.html)?$/.test(url.pathname)) {
+  if (url.pathname === '/' || /^\/(riwayat|notifikasi|admin|akun)(\.html)?$/.test(url.pathname)) {
     event.respondWith(
       fetch(event.request).then((res) => {
         const copy = res.clone();
