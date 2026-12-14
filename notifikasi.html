@@ -100,8 +100,13 @@ bind("formCorrection", "submit", async function(e){
   if(att.error||!att.data){ msg.innerHTML='<div class="notice notice-danger">Tidak ada record absen masuk pada tanggal itu, jadi koreksi tidak bisa diajukan.</div>'; return; }
   if(att.data.clock_out){ msg.innerHTML='<div class="notice notice-warn">Tanggal itu sudah ada jam pulangnya.</div>'; return; }
   if(att.data.day_status==="izin"||att.data.day_status==="sakit"||att.data.day_status==="istirahat"){ msg.innerHTML='<div class="notice notice-warn">Tanggal itu tercatat '+esc(leaveLabel(att.data.day_status))+', jadi tidak bisa dikoreksi.</div>'; return; }
-  var actual=new Date(date+"T"+time+":00+07:00").toISOString();
-  var ins=await sb.from("correction_requests").insert({ employee_id:state.user.id, attendance_id:att.data.id, work_date:date, actual_clock_out:actual, reason:reason, status:"pending" });
+  var actualIso=new Date(date+"T"+time+":00+07:00").toISOString();
+  var actualMs=new Date(actualIso).getTime();
+  if(isNaN(actualMs)){ msg.innerHTML='<div class="notice notice-danger">Jam pulang tidak valid.</div>'; return; }
+  var inMs=att.data.clock_in?new Date(att.data.clock_in).getTime():null;
+  if(inMs&&actualMs<=inMs){ msg.innerHTML='<div class="notice notice-danger">Jam pulang harus setelah jam masuk.</div>'; return; }
+  if(actualMs>Date.now()+60000){ msg.innerHTML='<div class="notice notice-danger">Jam pulang tidak boleh di masa depan.</div>'; return; }
+  var ins=await sb.from("correction_requests").insert({ employee_id:state.user.id, attendance_id:att.data.id, work_date:date, actual_clock_out:actualIso, reason:reason, status:"pending" });
   if(ins.error){ msg.innerHTML='<div class="notice notice-danger">Gagal mengirim: '+esc(ins.error.message)+'</div>'; return; }
   msg.innerHTML='<div class="notice notice-info">Pengajuan terkirim dengan status <b>Pending</b>. Absen hari berikutnya tetap bisa jalan seperti biasa.</div>';
   e.target.reset(); await loadNotificationsAndCorrections();

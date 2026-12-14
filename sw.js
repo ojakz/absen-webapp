@@ -1,12 +1,7 @@
 /* Presensi service worker — app shell.
-   The HTML ("/") is NETWORK-FIRST so a new deploy reaches users on their
-   next visit; the cache is only the offline fallback. The other shell
-   files (favicon, icons, manifest) are cache-first — they change rarely.
-   Everything else — Supabase auth/data/storage, Google Fonts, CDN, and
-   all POSTs — always goes to the network and is never cached, so login,
-   selfie upload and attendance can never serve a stale or offline copy.
-   Bump CACHE on any sw.js change so old clients drop the previous cache. */
-const CACHE = 'presensi-v14';
+   Network-first for HTML, app.js, styles.css so deploys land quickly;
+   cache-first for icons/manifest. Other origins/POSTs never cached. */
+const CACHE = 'presensi-v15';
 const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest', '/styles.css', '/app.js', '/riwayat', '/riwayat.html', '/notifikasi', '/notifikasi.html', '/admin', '/admin.html', '/akun', '/akun.html'];
 
 self.addEventListener('install', (event) => {
@@ -25,13 +20,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Only same-origin GETs, only the shell files. Anything else (Supabase,
-  // fonts, CDN, POST/PUT/DELETE) falls through to the network untouched.
   if (event.request.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
   if (!SHELL.includes(url.pathname)) return;
-  // HTML: network first, cache only when offline.
-  if (url.pathname === '/' || /^\/(riwayat|notifikasi|admin|akun)(\.html)?$/.test(url.pathname)) {
+  // Network-first: HTML, app.js, styles.css (and all page variants)
+  if (url.pathname === '/' || /^\/(riwayat|notifikasi|admin|akun)(\.html)?$/.test(url.pathname) || url.pathname === '/app.js' || url.pathname === '/styles.css') {
     event.respondWith(
       fetch(event.request).then((res) => {
         const copy = res.clone();
@@ -41,7 +34,7 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // Static shell files: cache first.
+  // Cache-first for other shell files.
   event.respondWith(
     caches.match(event.request).then((hit) => {
       if (hit) return hit;

@@ -85,8 +85,8 @@ bind("formPassword","submit", async function(e){
   if(auth.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Password lama salah. Coba lagi.</div>'; return; }
   var upd=await sb.auth.updateUser({password:newP});
   if(upd.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal mengganti password: '+esc(upd.error.message)+'</div>'; return; }
-  var pf=await sb.from("profiles").update({must_change_password:false}).eq("id",state.user.id);
-  if(pf.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Password diganti, tetapi status akun gagal diperbarui: '+esc(pf.error.message)+'</div>'; return; }
+  var pf=await sb.rpc("clear_must_change_password");
+  if(pf.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Password diganti, tetapi status akun gagal diperbarui: '+esc((pf.error&&pf.error.message)||String(pf.error))+'</div>'; return; }
   state.profile.must_change_password=false;
   $("firstLoginNotice").classList.add("hidden");
   e.target.reset(); btn.disabled=false;
