@@ -77,12 +77,14 @@ var calYear=parseInt(jakartaParts().year,10), calMonth=parseInt(jakartaParts().m
 function calDateStr(y,m,d){ return y+"-"+(m<10?"0":"")+m+"-"+(d<10?"0":"")+d; }
 function calStatusInfo(row){
   if(!row) return null;
-  var ds=row.day_status, late=row.clock_in_status==="terlambat";
-  if(ds==="izin") return {cls:"cal-izin",label:"Izin"};
-  if(ds==="sakit") return {cls:"cal-sakit",label:"Sakit"};
-  if(ds==="istirahat") return {cls:"cal-teal",label:"Istirahat"};
-  if(late||ds==="jam_kurang"||ds==="belum_pulang") return {cls:"cal-amber",label:late?"Telat":ds==="jam_kurang"?"Jam kurang":ds==="belum_pulang"?"Belum absen pulang":"Telat"};
-  if(ds==="lengkap") return {cls:"cal-blue",label:"Lengkap"};
+  var dds=(typeof displayDayStatus==="function")?displayDayStatus(row):(row.day_status||"");
+  if(dds==="izin") return {cls:"cal-izin",label:"Izin"};
+  if(dds==="sakit") return {cls:"cal-sakit",label:"Sakit"};
+  if(dds==="istirahat") return {cls:"cal-teal",label:"Istirahat"};
+  if(dds==="tidak_absen_pulang") return {cls:"cal-amber",label:"Belum absen pulang"};
+  if(row.day_status==="jam_kurang") return {cls:"cal-amber",label:"Jam kurang"};
+  if(row.clock_in_status==="terlambat") return {cls:"cal-amber",label:"Telat"};
+  if(row.day_status==="lengkap") return {cls:"cal-blue",label:"Lengkap"};
   return null;
 }
 function calShift(delta){
@@ -91,6 +93,8 @@ function calShift(delta){
   if(calMonth>12){ calMonth=1; calYear++; }
   loadCalendar();
 }
+function calMonthStart(y,m){ return calDateStr(y,m,1); }
+function calMonthNext(y,m){ if(m>=12) return {y:y+1,m:1}; return {y:y,m:m+1}; }
 function renderCalendar(y,m,holRows,holMap,attMap,hErr){
   var today=jakartaDateStr(), grid=$("calGrid"), html="";
   ["Sen","Sel","Rab","Kam","Jum","Sab","Min"].forEach(function(n){ html+='<div class="cal-dow">'+n+'</div>'; });
@@ -101,13 +105,14 @@ function renderCalendar(y,m,holRows,holMap,attMap,hErr){
     var dateStr=calDateStr(y,m,d), dow=new Date(Date.UTC(y,m-1,d)).getUTCDay();
     var hol=holMap[dateStr], att=attMap[dateStr], info=calStatusInfo(att);
     var off=!!hol||dow===0||dow===6, cls="cal-day", label=d+" "+CAL_MONTHS[m-1]+" "+y;
-    if(info) cls+=" "+info.cls;
-    if(!att&&!off&&dateStr<today){ cls+=" cal-bolong"; label+=" — tidak ada absen"; }
     if(dateStr===today) cls+=" is-today";
-    if(hol) label+=" — "+(hol.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+": "+hol.name;
-    else if(off) label+=" — akhir pekan";
-    else if(info) label+=" — "+info.label;
-    html+='<div class="'+cls+'" title="'+esc(label)+'"><span class="cal-num'+(off?" red":"")+'">'+d+'</span>'+(info?'<span class="cal-dot"></span>':"")+'</div>';
+    if(off) label+=" — "+(hol?(hol.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+": "+(hol.name||""):"akhir pekan");
+    if(info) label+=(off?" • ":" — ")+info.label;
+    else if(!att&&!off&&dateStr<today) label+=" — tidak ada absen";
+    html+='<div class="'+cls+'" title="'+esc(label)+'"><span class="cal-num'+(off?" red":"")+'">'+d+'</span>';
+    if(info) html+='<span class="cal-dot '+info.cls+'"></span>';
+    if(!att&&!off&&dateStr<today) html+='<span class="cal-dot cal-bolong"></span>';
+    html+='</div>';
   }
   grid.innerHTML=html;
   var hb=$("calHolidays");
@@ -115,19 +120,21 @@ function renderCalendar(y,m,holRows,holMap,attMap,hErr){
   else if(!holRows.length){ hb.innerHTML='<div class="cal-holiday">Tidak ada hari libur bulan ini.</div>'; }
   else{
     hb.innerHTML=holRows.map(function(h){
-      var ds=String(h.holiday_date).slice(0,10), dd=parseInt(ds.slice(8,10),10), mm=parseInt(ds.slice(5,7),10);
+      var ds=String(h.holiday_date), dd=parseInt(ds.slice(8,10),10), mm=parseInt(ds.slice(5,7),10);
       return '<div class="cal-holiday"><span>'+dd+' '+CAL_MONTHS_SHORT[mm-1]+'</span><span>— '+esc(h.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+' '+esc(h.name||"")+'</span></div>';
     }).join("");
   }
-  var legend=[["s-blue","Lengkap"],["s-amber","Telat / jam kurang"],["s-purple","Izin"],["s-orange","Sakit"],["s-teal","Istirahat"],["s-pink","Bolong (tidak absen)"]];
+  var legend=[["s-blue","Lengkap"],["s-amber","Telat / jam kurang / bolong"],["s-purple","Izin"],["s-orange","Sakit"],["s-teal","Istirahat"],["s-pink","Bolong (tidak absen)"]];
   $("calLegend").innerHTML=legend.map(function(x){ return '<span class="cal-legend-item"><span class="cal-swatch '+x[0]+'"></span>'+x[1]+'</span>'; }).join("");
 }
 async function loadCalendar(){
   var seq=++calSeq, y=calYear, m=calMonth;
   $("calTitle").textContent=CAL_MONTHS[m-1]+" "+y;
-  var last=new Date(Date.UTC(y,m,0)).getUTCDate(), start=calDateStr(y,m,1), end=calDateStr(y,m,last);
-  var hRes=await sb.from("holidays").select("holiday_date,name,type").gte("holiday_date",start).lte("holiday_date",end).order("holiday_date",{ascending:true});
-  var aRes=await sb.from("attendance").select("*").eq("employee_id",state.user.id).gte("work_date",start).lte("work_date",end);
+  var start=calMonthStart(y,m);
+  var nx=calMonthNext(y,m);
+  var endNext=calDateStr(nx.y,nx.m,1);
+  var hRes=await sb.from("holidays").select("holiday_date,name,type").gte("holiday_date",start).lt("holiday_date",endNext).order("holiday_date",{ascending:true});
+  var aRes=await sb.from("attendance").select("*").eq("employee_id",state.user.id).gte("work_date",start).lt("work_date",endNext);
   if(seq!==calSeq) return;
   var holRows=hRes.error?[]:(hRes.data||[]), holMap={}, attMap={};
   holRows.forEach(function(h){ holMap[String(h.holiday_date).slice(0,10)]=h; });

@@ -94,6 +94,7 @@ details{border:1px solid var(--line);border-radius:14px;padding:13px 14px;backgr
 .cal-day.cal-teal{background:var(--teal-soft);color:var(--teal)}
 .cal-day.cal-bolong{background:var(--pink-soft);color:var(--pink)}
 .cal-dot{position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.9}
+.cal-dot.cal-bolong{color:var(--pink)}
 .cal-holidays{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 .cal-holiday{display:flex;gap:8px}
 .cal-legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted)}
