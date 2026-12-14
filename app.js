@@ -44,7 +44,7 @@ function gpsHtml(g){
   var o=currentOffice(); var outside=g.distM>o.radius_m; var lowAcc=g.acc!=null&&g.acc>200; return '<div class="notice '+((outside&&GPS_HARD_GATE)?"notice-danger":(outside||lowAcc)?"notice-warn":"notice-info")+'">📍 Lokasi kamu: '+g.lat.toFixed(5)+', '+g.lng.toFixed(5)+' · '+g.distM+' m dari '+esc(o.name)+(g.acc!=null?' · akurasi ±'+g.acc+' m':'')+(outside?' · <b>di luar radius '+o.radius_m+' m — '+(GPS_HARD_GATE?'absen TIDAK bisa disimpan dari sini.':'absen tetap tersimpan dan ditandai.')+'</b>':'')+(lowAcc?'<br>⚠️ Akurasi rendah — jarak di atas belum tentu benar. Laptop tanpa GPS biasanya begini; coba absen dari HP.':'')+' · <a href="'+mapsLink(g.lat,g.lng)+'" target="_blank" rel="noopener">Lihat di Maps</a></div>'; }
 // Hard gate: kembalikan pesan penolakan kalau posisi terdeteksi di luar
 // radius kantor; null = boleh lanjut (di dalam radius, atau tanpa lokasi).
-function gateBlocked(g){ if(!GPS_HARD_GATE) return null; if(!g) return null; var o=currentOffice(); if(g.distM>o.radius_m) return "Kamu di luar radius kantor ("+g.distM+" m dari "+o.name+", batas "+o.radius_m+" m). Absen tidak bisa disimpan dari sini — pindah ke dalam area kantor, lalu tekan tombol Coba ambil lokasi lagi di bawah."; return null; }
+function gateBlocked(g){ if(!GPS_HARD_GATE) return null; if(!state.office) return null; if(!g) return null; var o=currentOffice(); if(g.distM>o.radius_m) return "Kamu di luar radius kantor ("+g.distM+" m dari "+o.name+", batas "+o.radius_m+" m). Absen tidak bisa disimpan dari sini — pindah ke dalam area kantor, lalu tekan tombol Coba ambil lokasi lagi di bawah."; return null; }
 function renderGps(g){ $("gpsInfo").innerHTML=gpsHtml(g); var b=$("btnGpsRetry"); if(b) b.addEventListener("click", async function(){ $("gpsInfo").innerHTML='<div class="notice notice-info">📍 Mengambil lokasi…</div>'; var g2=await getPosition(); state.gps=g2; if($("selfieModal").classList.contains("open")) renderGps(g2); }); }
 function locBadge(distM, officeId){ if(distM==null) return ""; var r=(officeId&&state.locMap[officeId])?state.locMap[officeId].radius_m:OFFICE_RADIUS_M; return distM>r ? '<span class="badge badge-warn">Di luar lokasi ('+distM+' m)</span>' : '<span class="badge badge-ok">Di lokasi ('+distM+' m)</span>'; }
 
@@ -246,7 +246,7 @@ async function loadToday(){
   var dateStr=jakartaDateStr(); var wd=jakartaWeekdayNum(); var isWorkday = TEMP_FULL_FLEX ? true : (wd>=1 && wd<=5);
   $("workdayBadge").textContent = isWorkday ? "Hari kerja" : "Bukan hari kerja";
   $("workdayBadge").className = "badge "+(isWorkday?"badge-accent":"badge-warn");
-  $("officeSubtitle").textContent="WIB · "+currentOffice().name;
+  $("officeSubtitle").textContent="WIB · "+(state.office?state.office.name:"Belum di-assign");
   $("weekendNotice").classList.toggle("hidden", isWorkday);
   var res=await sb.from("attendance").select("*").eq("employee_id", state.user.id).eq("work_date", dateStr).maybeSingle();
   if(res.error){ var e=$("todayError"); e.innerHTML="Gagal memuat absen hari ini: "+esc(res.error.message); e.classList.remove("hidden"); return; }

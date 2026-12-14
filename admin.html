@@ -82,6 +82,7 @@
               <button class="btn btn-primary btn-block" type="submit">Tambah karyawan</button>
               <div id="allowMsg" class="mt"></div>
             </form>
+            <div class="field mt"><label for="allowSearch">Cari karyawan</label><input id="allowSearch" type="search" placeholder="Cari nama, jabatan, atau kantor…"></div>
             <div id="allowList" class="table-wrap mt"><div class="empty">Memuat daftar karyawan…</div></div>
           </div>
         </section>
@@ -106,12 +107,30 @@
   </section>
 </div>
 
+<!-- EDIT PEGAWAI MODAL -->
+<div class="modal-back" id="editEmpModal" role="dialog" aria-modal="true" aria-label="Edit pegawai">
+  <div class="modal">
+    <div class="flex" style="justify-content:space-between"><h2>Edit pegawai</h2><button class="btn btn-ghost" id="btnCloseEditEmp" type="button" style="padding:8px 12px">Tutup</button></div>
+    <div class="field"><label for="editEmpName">Nama</label><input id="editEmpName" type="text" readonly></div>
+    <div class="field"><label for="editEmpPosition">Jabatan</label><input id="editEmpPosition" type="text" list="positionList" placeholder="mis. Operator IPA"></div>
+    <div class="field"><label for="editEmpRole">Role (hak akses)</label><select id="editEmpRole"><option value="employee">employee</option><option value="admin">admin</option></select></div>
+    <div id="editEmpNote" class="small"></div>
+    <div class="flex mt">
+      <button class="btn btn-ghost" id="btnCancelEditEmp" type="button" style="flex:1">Batal</button>
+      <button class="btn btn-primary" id="btnSaveEditEmp" type="button" style="flex:1">Simpan</button>
+    </div>
+    <div id="editEmpMsg" class="mt"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script>
 var profileMap={};
+var allowRows=[];
+var editEmpEmail=null;
 state.adminRecapRows=[];
 function setAdminSection(name){
   document.querySelectorAll(".admin-section").forEach(function(s){ s.classList.toggle("hidden", s.dataset.section!==name); });
@@ -230,14 +249,85 @@ async function loadAllowlist(){
   var box=$("allowList");
   var res=await sb.from("allowlist").select("*").order("created_at",{ascending:true});
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat daftar karyawan: '+esc(res.error.message)+'</div>'; return; }
-  if(!res.data.length){ box.innerHTML='<div class="empty">Daftar karyawan masih kosong.</div>'; return; }
-  var html='<table><thead><tr><th>Nama</th><th>NIK</th><th>No. HP/WA</th><th>Alamat</th><th>Jabatan</th><th>Kantor</th><th>Email</th><th>Role</th></tr></thead><tbody>';
-  res.data.forEach(function(a){
-    var office=a.office_id&&officeNameOf(a.office_id)?officeNameOf(a.office_id):"—";
-    html+='<tr><td><b>'+esc(a.full_name)+'</b></td><td>—</td><td>—</td><td>—</td><td>'+esc(a.position||"—")+'</td><td>'+esc(office)+'</td><td>'+esc(a.email)+'</td><td><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></td></tr>';
+  allowRows=res.data||[];
+  renderAllowlist();
+}
+function officeOptionsHtml(selectedId){
+  var html='<option value="">Belum di-assign</option>';
+  state.locations.forEach(function(l){ html+='<option value="'+esc(l.id)+'"'+(l.id===selectedId?' selected':'')+'>'+esc(l.name)+'</option>'; });
+  return html;
+}
+function renderAllowlist(){
+  var box=$("allowList");
+  if(!allowRows.length){ box.innerHTML='<div class="empty">Daftar karyawan masih kosong.</div>'; return; }
+  var q=((($("allowSearch")&&$("allowSearch").value)||"").trim().toLowerCase());
+  var rows=allowRows.filter(function(a){
+    if(!q) return true;
+    var office=officeNameOf(a.office_id)||"Belum di-assign";
+    return (String(a.full_name||"")+" "+String(a.position||"")+" "+office).toLowerCase().indexOf(q)>=0;
+  });
+  if(!rows.length){ box.innerHTML='<div class="empty">Tidak ada karyawan yang cocok dengan pencarian.</div>'; return; }
+  var html='<table><thead><tr><th>Nama</th><th>NIK</th><th>No. HP/WA</th><th>Alamat</th><th>Jabatan</th><th>Kantor</th><th>Email</th><th>Role</th><th>Aksi</th></tr></thead><tbody>';
+  rows.forEach(function(a){
+    html+='<tr><td><b>'+esc(a.full_name)+'</b></td><td>—</td><td>—</td><td>—</td><td>'+esc(a.position||"—")+'</td><td><select class="office-select" data-office-email="'+esc(a.email)+'" aria-label="Kantor '+esc(a.full_name)+'">'+officeOptionsHtml(a.office_id)+'</select></td><td>'+esc(a.email)+'</td><td><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></td><td><button class="btn btn-ghost" type="button" data-edit-email="'+esc(a.email)+'" style="padding:8px 12px">Edit</button></td></tr>';
   });
   box.innerHTML=html+'</tbody></table>';
+  box.querySelectorAll("[data-office-email]").forEach(function(sel){ sel.addEventListener("change", function(){ updateEmployeeOffice(sel.dataset.officeEmail, sel); }); });
+  box.querySelectorAll("[data-edit-email]").forEach(function(b){ b.addEventListener("click", function(){ openEditEmployee(b.dataset.editEmail); }); });
 }
+async function updateEmployeeOffice(email, sel){
+  var row=allowRows.filter(function(a){ return a.email===email; })[0]||{};
+  var prev=row.office_id||"";
+  var val=sel.value||null;
+  sel.disabled=true;
+  var al=await sb.from("allowlist").update({ office_id:val }).eq("email", email);
+  if(al.error){ sel.disabled=false; sel.value=prev; toast("Gagal menyimpan kantor: "+al.error.message); return; }
+  var pf=await sb.from("profiles").update({ office_id:val }).eq("email", email);
+  if(pf.error){
+    await sb.from("allowlist").update({ office_id:prev||null }).eq("email", email);
+    sel.disabled=false; sel.value=prev;
+    toast("Gagal menyimpan kantor: "+pf.error.message); return;
+  }
+  row.office_id=val; sel.disabled=false;
+  toast("Kantor karyawan diperbarui.");
+}
+function openEditEmployee(email){
+  var row=allowRows.filter(function(a){ return a.email===email; })[0]; if(!row) return;
+  editEmpEmail=email;
+  var self=(state.profile&&String(state.profile.email||"").toLowerCase()===String(email).toLowerCase());
+  $("editEmpName").value=row.full_name||"";
+  $("editEmpPosition").value=row.position||"";
+  $("editEmpRole").value=row.role==="admin"?"admin":"employee";
+  $("editEmpRole").disabled=!!self;
+  $("editEmpNote").textContent=self?"role sendiri tidak bisa diubah":"";
+  $("editEmpMsg").innerHTML="";
+  $("editEmpModal").classList.add("open");
+}
+function closeEditEmployee(){ $("editEmpModal").classList.remove("open"); editEmpEmail=null; }
+bind("btnCloseEditEmp","click",closeEditEmployee);
+bind("btnCancelEditEmp","click",closeEditEmployee);
+bind("editEmpModal","click",function(e){ if(e.target===$("editEmpModal")) closeEditEmployee(); });
+bind("btnSaveEditEmp","click",async function(){
+  if(!editEmpEmail) return;
+  var row=allowRows.filter(function(a){ return a.email===editEmpEmail; })[0]; if(!row) return;
+  var role=row.role||"employee";
+  if(!$("editEmpRole").disabled) role=$("editEmpRole").value;
+  var position=$("editEmpPosition").value.trim()||null;
+  var msg=$("editEmpMsg"); var btn=$("btnSaveEditEmp");
+  if(role==="admin" && row.role!=="admin" && !$("editEmpRole").disabled){
+    if(!confirm("Yakin jadikan "+(row.full_name||row.email)+" admin?")) return;
+  }
+  btn.disabled=true; msg.innerHTML='<span class="spin"></span> Menyimpan…';
+  var al=await sb.from("allowlist").update({ position:position, role:role }).eq("email", editEmpEmail);
+  if(al.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal menyimpan: '+esc(al.error.message)+'</div>'; return; }
+  var pf=await sb.from("profiles").update({ position:position, role:role }).eq("email", editEmpEmail);
+  if(pf.error){
+    await sb.from("allowlist").update({ position:row.position||null, role:row.role||"employee" }).eq("email", editEmpEmail);
+    btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal menyimpan: '+esc(pf.error.message)+'</div>'; return;
+  }
+  btn.disabled=false; closeEditEmployee(); toast("Data pegawai diperbarui."); await loadAllowlist();
+});
+bind("allowSearch","input",renderAllowlist);
 bind("formAllowlist", "submit", async function(e){
   e.preventDefault(); var msg=$("allowMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
   var payload={ email:$("alEmail").value.trim().toLowerCase(), full_name:$("alName").value.trim(), position:$("alPosition").value.trim()||null, role:$("alRole").value.trim()||"employee", office_id:$("alOffice").value||null };
