@@ -277,6 +277,16 @@ function renderToday(isWorkday){
   else if(!row){ btn.disabled=false; btn.textContent="📸 Absen Masuk"; }
   else if(!row.clock_out){ btn.disabled=false; btn.textContent="📸 Absen Pulang"; }
   else { btn.disabled=true; btn.textContent="✓ Absen hari ini selesai"; }
+  var breakBox=$("breakActions"), bOut=$("btnBreakOut"), bIn=$("btnBreakIn");
+  if(!isWorkday || isLeave || !row || !row.clock_in || row.clock_out){
+    breakBox.classList.add("hidden"); bOut.disabled=true; bIn.disabled=true;
+  }else{
+    var onBreak=!!row.istirahat_keluar && !row.istirahat_masuk;
+    var breakUsed=!!row.istirahat_keluar;
+    breakBox.classList.remove("hidden");
+    bOut.disabled=breakUsed;
+    bIn.disabled=!onBreak;
+  }
   var s=$("flexSummary");
   if(isLeave) s.innerHTML="Hari ini tercatat <b>"+leaveLabel(row.day_status)+"</b> (disetujui admin). Tidak perlu absen.";
   else if(TEMP_FULL_FLEX && !row) s.innerHTML="Kamu belum absen masuk hari ini. Tekan tombol di atas untuk absen dengan selfie.";
@@ -362,7 +372,8 @@ bind("formLeave", "submit", async function(e){
 /* ---- Selfie ---- */
 function openSelfie(action){
   state.selfieAction=action; state.selfieBlob=null; state.gps=null;
-  $("selfieTitle").textContent = action==="in" ? "Selfie absen masuk" : "Selfie absen pulang";
+  var titles={in:"Selfie absen masuk",out:"Selfie absen pulang",break_out:"Selfie istirahat keluar",break_in:"Selfie istirahat masuk"};
+  $("selfieTitle").textContent = titles[action]||"Selfie absen";
   $("camPreview").style.display="none"; $("camVideo").style.display="block";
   $("btnRetake").classList.add("hidden"); $("btnSnap").classList.remove("hidden"); $("btnSaveSelfie").disabled=true; $("selfieMsg").innerHTML=""; $("gpsInfo").innerHTML='<div class="notice notice-info">📍 Mengambil lokasi…</div>'; $("fileSelfie").value="";
   $("selfieModal").classList.add("open"); startCamera();
@@ -377,6 +388,8 @@ async function startCamera(){
 }
 function stopCamera(){ if(state.stream){ state.stream.getTracks().forEach(function(t){t.stop();}); state.stream=null; } }
 bind("btnClockAction", "click", function(){ var r=state.today; openSelfie(r&&r.clock_in?"out":"in"); });
+bind("btnBreakOut", "click", function(){ openSelfie("break_out"); });
+bind("btnBreakIn", "click", function(){ openSelfie("break_in"); });
 bind("btnCloseSelfie", "click", closeSelfie);
 
 function compressCanvas(canvas){
@@ -410,7 +423,11 @@ bind("btnSaveSelfie", "click", async function(){
   if(!state.selfieBlob){ return; }
   var btn=$("btnSaveSelfie"); btn.disabled=true; $("selfieMsg").innerHTML='<span class="spin"></span> Menyimpan absen…';
   try{
-    var dateStr=jakartaDateStr(); var kind=state.selfieAction==="in"?"masuk":"pulang";
+    var action=state.selfieAction;
+    var kinds={in:"masuk",out:"pulang",break_out:"istirahat-keluar",break_in:"istirahat-masuk"};
+    var kind=kinds[action];
+    if(!kind) throw new Error("Aksi absen tidak dikenal. Tutup lalu coba lagi.");
+    var dateStr=jakartaDateStr();
     var path=state.user.id+"/"+kind+"-"+dateStr+".jpg";
     var up=await sb.storage.from("selfie").upload(path, state.selfieBlob, {contentType:"image/jpeg", upsert:true});
     if(up.error) throw new Error("Foto gagal disimpan: "+up.error.message+" — coba lagi.");
@@ -418,17 +435,31 @@ bind("btnSaveSelfie", "click", async function(){
     var g=state.gps; if(!g||g.err){ g=await getPosition(); state.gps=g; }
     if(g&&g.err) g=null;
     var blocked=gateBlocked(g); if(blocked) throw new Error(blocked);
-    if(state.selfieAction==="in"){
+    var gpsTxt=g?(" 📍 "+g.distM+" m dari kantor"+(state.office&&g.distM>currentOffice().radius_m?" (di luar lokasi)":"")):" 📍 tanpa lokasi";
+    if(action==="in"){
       var payload={ employee_id:state.user.id, work_date:dateStr, clock_in:nowIso, clock_in_photo_path:path, clock_in_status:clockInStatusForNow(), day_status:"belum_pulang", office_id: state.office?state.office.id:null, clock_in_lat:g?g.lat:null, clock_in_lng:g?g.lng:null, clock_in_distance_m:g?g.distM:null, clock_in_accuracy_m:g?g.acc:null };
       var ins=await sb.from("attendance").insert(payload);
       if(ins.error) throw new Error("Simpan absen masuk gagal: "+ins.error.message);
-      toast("Absen masuk tersimpan pukul "+jakartaTimeStr(nowIso)+" WIB."+(g?(" 📍 "+g.distM+" m dari kantor"+(state.office&&g.distM>currentOffice().radius_m?" (di luar lokasi)":"")):" 📍 tanpa lokasi"));
-    }else{
+      toast("Absen masuk tersimpan pukul "+jakartaTimeStr(nowIso)+" WIB."+gpsTxt);
+    }else if(action==="out"){
       var cur=state.today; if(!cur||!cur.clock_in) throw new Error("Record absen masuk hari ini tidak ditemukan.");
       var total=(new Date(nowIso)-new Date(cur.clock_in))/3600000; total=Math.round(total*100)/100;
-      var upd=await sb.from("attendance").update({ clock_out:nowIso, clock_out_photo_path:path, total_hours:total, day_status: TEMP_FULL_FLEX?"lengkap":(total>=8?"lengkap":"jam_kurang"), clock_out_lat:g?g.lat:null, clock_out_lng:g?g.lng:null, clock_out_distance_m:g?g.distM:null, clock_out_accuracy_m:g?g.acc:null }).eq("id", cur.id);
+      var outPayload={ clock_out:nowIso, clock_out_photo_path:path, total_hours:total, day_status: TEMP_FULL_FLEX?"lengkap":(total>=8?"lengkap":"jam_kurang"), clock_out_lat:g?g.lat:null, clock_out_lng:g?g.lng:null, clock_out_distance_m:g?g.distM:null, clock_out_accuracy_m:g?g.acc:null };
+      if(cur.istirahat_keluar && !cur.istirahat_masuk) outPayload.istirahat_masuk=nowIso;
+      var upd=await sb.from("attendance").update(outPayload).eq("id", cur.id);
       if(upd.error) throw new Error("Simpan absen pulang gagal: "+upd.error.message);
-      toast("Absen pulang tersimpan. Total "+fmtHours(total)+"."+(g?(" 📍 "+g.distM+" m dari kantor"+(state.office&&g.distM>currentOffice().radius_m?" (di luar lokasi)":"")):" 📍 tanpa lokasi"));
+      toast("Absen pulang tersimpan. Total "+fmtHours(total)+"."+gpsTxt);
+    }else if(action==="break_out"){
+      var curOut=state.today; if(!curOut||!curOut.clock_in) throw new Error("Record absen masuk hari ini tidak ditemukan.");
+      if(curOut.istirahat_keluar) throw new Error("Istirahat hari ini sudah dipakai.");
+      var bOut=await sb.from("attendance").update({ istirahat_keluar:nowIso, istirahat_keluar_photo_path:path, istirahat_keluar_lat:g?g.lat:null, istirahat_keluar_lng:g?g.lng:null, istirahat_keluar_distance_m:g?g.distM:null, istirahat_keluar_accuracy_m:g?g.acc:null }).eq("id", curOut.id);
+      if(bOut.error) throw new Error("Simpan istirahat keluar gagal: "+bOut.error.message);
+      toast("Istirahat keluar tersimpan pukul "+jakartaTimeStr(nowIso)+" WIB."+gpsTxt);
+    }else{
+      var curIn=state.today; if(!curIn||!curIn.istirahat_keluar||curIn.istirahat_masuk) throw new Error("Tidak sedang istirahat.");
+      var bIn=await sb.from("attendance").update({ istirahat_masuk:nowIso, istirahat_masuk_photo_path:path, istirahat_masuk_lat:g?g.lat:null, istirahat_masuk_lng:g?g.lng:null, istirahat_masuk_distance_m:g?g.distM:null, istirahat_masuk_accuracy_m:g?g.acc:null }).eq("id", curIn.id);
+      if(bIn.error) throw new Error("Simpan istirahat masuk gagal: "+bIn.error.message);
+      toast("Istirahat masuk tersimpan pukul "+jakartaTimeStr(nowIso)+" WIB."+gpsTxt);
     }
     closeSelfie(); await loadToday();
   }catch(err){ $("selfieMsg").innerHTML='<div class="notice notice-danger">'+esc(err.message||String(err))+'</div>'; btn.disabled=false; }
