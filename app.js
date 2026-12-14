@@ -102,6 +102,9 @@ function jakartaWeekdayNum(d){ var p=jakartaParts(d); var map={Sun:0,Mon:1,Tue:2
 function jakartaTimeStr(iso){ if(!iso) return "—"; return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(iso)).replace(":","."); }
 function fmtDateID(dateStr){ if(!dateStr) return "—"; var dt=new Date(dateStr+"T00:00:00+07:00"); return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",weekday:"short",day:"numeric",month:"short",year:"numeric"}).format(dt); }
 function fmtHours(h){ if(h==null||isNaN(h)) return "—"; return (Math.round(h*100)/100).toString().replace(".",",")+" jam"; }
+function breakMinutes(keluar, masuk){ if(!keluar||!masuk) return 0; return Math.max(0, Math.round((new Date(masuk)-new Date(keluar))/60000)); }
+function breakSummary(row, openText){ if(!row||!row.istirahat_keluar) return ""; var txt="Istirahat "+jakartaTimeStr(row.istirahat_keluar)+"–"; if(row.istirahat_masuk) txt+=jakartaTimeStr(row.istirahat_masuk)+" ("+breakMinutes(row.istirahat_keluar,row.istirahat_masuk)+" mnt)"; else txt+=" ("+(openText||"sedang istirahat")+")"; return txt; }
+function breakRange(row){ if(!row||!row.istirahat_keluar) return "—"; return jakartaTimeStr(row.istirahat_keluar)+"–"+(row.istirahat_masuk?jakartaTimeStr(row.istirahat_masuk):"…"); }
 function clockInStatusForNow(){ if(TEMP_FULL_FLEX) return "tepat_waktu"; var p=jakartaParts(); var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10); return mins<=9*60 ? "tepat_waktu" : "terlambat"; }
 function leaveLabel(t){ return t==="izin"?"Izin":t==="sakit"?"Sakit":t==="istirahat"?"Istirahat":(t||""); }
 function displayDayStatus(row){ if(!row) return ""; if(row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat") return row.day_status; if(!row.clock_out && row.work_date && row.work_date<jakartaDateStr()) return "tidak_absen_pulang"; return row.day_status||""; }
@@ -270,6 +273,8 @@ function renderToday(isWorkday){
   if(row&&row.clock_in&&!row.clock_out){ hours=(Date.now()-new Date(row.clock_in).getTime())/3600000; }
   $("statHours").textContent=hours!=null?fmtHours(hours):"—";
   $("statHoursBadge").innerHTML=row?statusBadge(row):'<span class="badge badge-soft">Belum masuk</span>';
+  var bInfo=$("breakInfo"); var bTxt=breakSummary(row,"sedang istirahat");
+  if(bTxt){ bInfo.textContent=bTxt; bInfo.classList.remove("hidden"); } else { bInfo.textContent=""; bInfo.classList.add("hidden"); }
   var btn=$("btnClockAction");
   var isLeave=row&&(row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat");
   if(!isWorkday){ btn.disabled=true; btn.textContent="Hari ini bukan hari kerja"; }
