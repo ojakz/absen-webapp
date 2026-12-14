@@ -116,11 +116,22 @@
     <div class="field"><label for="editEmpPosition">Jabatan</label><input id="editEmpPosition" type="text" list="positionList" placeholder="mis. Operator IPA"></div>
     <div class="field"><label for="editEmpRole">Role (hak akses)</label><select id="editEmpRole"><option value="employee">employee</option><option value="admin">admin</option></select></div>
     <div id="editEmpNote" class="small"></div>
+    <button class="btn btn-ghost btn-block mt" id="btnResetPassword" type="button">Reset password</button>
     <div class="flex mt">
       <button class="btn btn-ghost" id="btnCancelEditEmp" type="button" style="flex:1">Batal</button>
       <button class="btn btn-primary" id="btnSaveEditEmp" type="button" style="flex:1">Simpan</button>
     </div>
     <div id="editEmpMsg" class="mt"></div>
+  </div>
+</div>
+
+<!-- RESET PASSWORD MODAL -->
+<div class="modal-back" id="resetPassModal" role="dialog" aria-modal="true" aria-label="Password sementara">
+  <div class="modal">
+    <div class="flex" style="justify-content:space-between"><h2>Password sementara</h2><button class="btn btn-ghost" id="btnCloseResetPass" type="button" style="padding:8px 12px">Tutup</button></div>
+    <p class="small">Sampaikan password sementara ini ke pegawai. Dia akan dipaksa ganti password saat login.</p>
+    <div class="field"><label for="resetTempPass">Password sementara</label><input id="resetTempPass" type="text" readonly onclick="this.select()"></div>
+    <button class="btn btn-ghost btn-block" id="btnCopyResetPass" type="button">Salin password</button>
   </div>
 </div>
 
@@ -327,6 +338,31 @@ bind("btnSaveEditEmp","click",async function(){
     btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal menyimpan: '+esc(pf.error.message)+'</div>'; return;
   }
   btn.disabled=false; closeEditEmployee(); toast("Data pegawai diperbarui."); await loadAllowlist();
+});
+function closeResetPass(){ $("resetPassModal").classList.remove("open"); $("resetTempPass").value=""; }
+bind("btnCloseResetPass","click",closeResetPass);
+bind("resetPassModal","click",function(e){ if(e.target===$("resetPassModal")) closeResetPass(); });
+bind("resetTempPass","click",function(){ this.select(); });
+bind("btnCopyResetPass","click",async function(){
+  var el=$("resetTempPass");
+  try{ await navigator.clipboard.writeText(el.value); toast("Password sementara disalin."); }
+  catch(e){ el.select(); toast("Tekan lama / Ctrl+C untuk menyalin password."); }
+});
+bind("btnResetPassword","click",async function(){
+  if(!editEmpEmail) return;
+  var row=allowRows.filter(function(a){ return a.email===editEmpEmail; })[0]||{};
+  var email=editEmpEmail;
+  if(!confirm("Reset password "+(row.full_name||email)+"? Password lamanya tidak bisa dipakai lagi.")) return;
+  var btn=$("btnResetPassword"); btn.disabled=true;
+  var res=await sb.functions.invoke("admin-reset-password",{body:{email:email}});
+  btn.disabled=false;
+  if(res.error){ var m=(res.data&&res.data.error)||res.error.message||String(res.error); toast("Reset password gagal: "+m); return; }
+  var temp=res.data&&res.data.temp_password;
+  if(!temp){ toast("Reset password gagal: password sementara tidak diterima."); return; }
+  $("resetTempPass").value=temp;
+  closeEditEmployee();
+  $("resetPassModal").classList.add("open");
+  toast("Password sementara dibuat untuk "+(row.full_name||email)+".");
 });
 bind("allowSearch","input",renderAllowlist);
 bind("formAllowlist", "submit", async function(e){

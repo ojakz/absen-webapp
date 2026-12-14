@@ -35,6 +35,7 @@
     </nav>
 
     <div id="view-akun">
+      <div id="firstLoginNotice" class="notice notice-warn hidden" style="margin-bottom:14px">Ini pertama kali login akun, silahkan ubah password (wajib).</div>
       <div class="card">
         <h2>Akun saya</h2><p class="small">Data ini hanya bisa dibaca. Hubungi admin kalau ada yang salah.</p>
         <div class="list mt">
@@ -69,6 +70,7 @@ function renderAccount(){
   $("akunEmail").textContent=p.email||"—";
   $("akunPosition").textContent=p.position||"—";
   $("akunOffice").textContent=(p.office_id&&officeNameOf(p.office_id))||"Belum di-assign";
+  $("firstLoginNotice").classList.toggle("hidden", p.must_change_password!==true);
 }
 bind("formPassword","submit", async function(e){
   e.preventDefault();
@@ -86,6 +88,7 @@ bind("formPassword","submit", async function(e){
   var pf=await sb.from("profiles").update({must_change_password:false}).eq("id",state.user.id);
   if(pf.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Password diganti, tetapi status akun gagal diperbarui: '+esc(pf.error.message)+'</div>'; return; }
   state.profile.must_change_password=false;
+  $("firstLoginNotice").classList.add("hidden");
   e.target.reset(); btn.disabled=false;
   msg.innerHTML='<div class="notice notice-info">Password berhasil diganti.</div>';
   toast("Password berhasil diganti.");
