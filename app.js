@@ -173,8 +173,15 @@ bind("btnLogout", "click", async function(){ if(sb) await sb.auth.signOut(); loc
 async function ensureProfile(user){
   var rpc = await sb.rpc("ensure_my_profile");
   if(rpc.error){
-    try{ await sb.auth.signOut(); }catch(e){}
-    throw new Error((rpc.error && rpc.error.message) || "Terjadi kendala saat membuka akunmu. Coba muat ulang, kalau masih gagal hubungi admin.");
+    var msg=(rpc.error && rpc.error.message) || "";
+    var m=msg.match(/^([A-Z_]+):\s*(.*)$/);
+    var code=m?m[1]:"";
+    var userMsg=m?m[2]:msg;
+    if(code==="EMAIL_BELUM_DIDAFTARKAN"||code==="EMAIL_BELUM_TERVERIFIKASI"||code==="AKUN_NONAKTIF"||code==="TIDAK_LOGIN"){
+      try{ await sb.auth.signOut(); }catch(e){}
+      throw new Error(userMsg||"Terjadi kendala saat membuka akunmu. Coba muat ulang, kalau masih gagal hubungi admin.");
+    }
+    throw new Error("Terjadi kendala saat membuka akunmu. Coba muat ulang, kalau masih gagal hubungi admin.");
   }
   var p = rpc.data || null;
   maybeForcePasswordChange(p);
@@ -224,14 +231,11 @@ function setActiveNav(){
 /* ---- Data karyawan ---- */
 async function loadConfig(){
   try{
-    var res=await sb.from("app_config").select("key,value");
-    if(!res.error && res.data){
-      var map={};
-      res.data.forEach(function(r){ map[r.key]=r.value; });
-      if(map.full_flex!=null) TEMP_FULL_FLEX=String(map.full_flex.value).toLowerCase()==="true";
-      if(map.gps_hard_gate!=null) GPS_HARD_GATE=String(map.gps_hard_gate.value).toLowerCase()==="true";
-      if(map.require_location!=null) REQUIRE_LOCATION=String(map.require_location.value).toLowerCase()==="true";
-    }
+    var res=await sb.from("app_config").select("full_flex,gps_hard_gate,require_location").eq("id",1).maybeSingle();
+    if(res.error || !res.data) return;
+    if(typeof res.data.full_flex==="boolean") TEMP_FULL_FLEX=res.data.full_flex;
+    if(typeof res.data.gps_hard_gate==="boolean") GPS_HARD_GATE=res.data.gps_hard_gate;
+    if(typeof res.data.require_location==="boolean") REQUIRE_LOCATION=res.data.require_location;
   }catch(e){ console.warn(e); }
 }
 async function loadAll(){
@@ -427,13 +431,13 @@ bind("btnSaveSelfie", "click", async function(){
     var kind=kinds[action];
     if(!kind) throw new Error("Aksi absen tidak dikenal. Tutup lalu coba lagi.");
     var dateStr=jakartaDateStr();
-    var path=state.user.id+"/"+kind+"-"+dateStr+"-"+Date.now()+".jpg";
-    var up=await sb.storage.from("selfie").upload(path, state.selfieBlob, {contentType:"image/jpeg", upsert:false});
-    if(up.error) throw new Error("Foto gagal disimpan: "+up.error.message+" — coba lagi.");
     var g=state.gps; if(!g||g.err){ g=await getPosition(); state.gps=g; }
     if(g&&g.err) g=null;
     if(REQUIRE_LOCATION && (!g||g.err)) throw new Error(noLocNote());
     var blocked=gateBlocked(g); if(blocked) throw new Error(blocked);
+    var path=state.user.id+"/"+kind+"-"+dateStr+"-"+Date.now()+".jpg";
+    var up=await sb.storage.from("selfie").upload(path, state.selfieBlob, {contentType:"image/jpeg", upsert:false});
+    if(up.error) throw new Error("Foto gagal disimpan: "+up.error.message+" — coba lagi.");
     var lat=g?g.lat:null, lng=g?g.lng:null, acc=g?g.acc:null;
     if(action==="in"){
       var rin=await sb.rpc("clock_in",{p_photo_path:path,p_lat:lat,p_lng:lng,p_acc:acc});
