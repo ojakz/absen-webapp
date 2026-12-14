@@ -41,6 +41,7 @@
         <button class="admin-section-btn" type="button" data-section="corrections">Perbaikan Absen</button>
         <button class="admin-section-btn" type="button" data-section="leaves">Perizinan</button>
         <button class="admin-section-btn" type="button" data-section="biodata">List Biodata Karyawan</button>
+        <button class="admin-section-btn" type="button" data-section="holidays">Kalender Libur</button>
         <button class="admin-section-btn" type="button" data-section="locations">Daftar Lokasi Absen</button>
       </aside>
       <div id="adminBackdrop" class="admin-backdrop hidden" aria-hidden="true"></div>
@@ -85,6 +86,19 @@
             </form>
             <div class="field mt"><label for="allowSearch">Cari karyawan</label><input id="allowSearch" type="search" placeholder="Cari nama, jabatan, atau kantor…"></div>
             <div id="allowList" class="table-wrap mt"><div class="empty">Memuat daftar karyawan…</div></div>
+          </div>
+        </section>
+        <section class="admin-section hidden" data-section="holidays">
+          <div class="card">
+            <h2>Kalender Libur</h2><p class="small">Kelola hari libur nasional dan cuti bersama. Dipakai di kalender absen karyawan.</p>
+            <form id="formHoliday" class="mt">
+              <div class="field"><label for="holDate">Tanggal</label><input id="holDate" type="date" required></div>
+              <div class="field"><label for="holName">Nama</label><input id="holName" type="text" required placeholder="mis. Hari Raya Idul Fitri"></div>
+              <div class="field"><label for="holType">Jenis</label><select id="holType" required><option value="libur_nasional">Libur Nasional</option><option value="cuti_bersama">Cuti Bersama</option></select></div>
+              <button class="btn btn-primary btn-block" type="submit">Tambah hari libur</button>
+              <div id="holMsg" class="mt"></div>
+            </form>
+            <div id="holList" class="table-wrap mt"><div class="empty">Memuat daftar hari libur…</div></div>
           </div>
         </section>
         <section class="admin-section hidden" data-section="locations">
@@ -148,6 +162,7 @@ function setAdminSection(name){
   document.querySelectorAll(".admin-section").forEach(function(s){ s.classList.toggle("hidden", s.dataset.section!==name); });
   document.querySelectorAll(".admin-section-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.section===name); });
   closeAdminSidebar();
+  if(name==="holidays") loadAdminHolidays();
 }
 function openAdminSidebar(){
   var s=$("adminSidebar"), b=$("btnAdminMenu");
@@ -395,6 +410,39 @@ bind("formLocation", "submit", async function(e){
   msg.innerHTML='<div class="notice notice-info">Kantor ditambahkan.</div>';
   e.target.reset(); $("locRadius").value="50"; await loadLocations(); renderLocationAdmin();
 });
+async function loadAdminHolidays(){
+  var box=$("holList");
+  var res=await sb.from("holidays").select("*").order("holiday_date",{ascending:true});
+  if(res.error){ box.innerHTML='<div class="empty">Gagal memuat daftar hari libur: '+esc(res.error.message)+'</div>'; return; }
+  if(!res.data.length){ box.innerHTML='<div class="empty">Belum ada hari libur.</div>'; return; }
+  var html='<table><thead><tr><th>Tanggal</th><th>Nama</th><th>Jenis</th><th>Aksi</th></tr></thead><tbody>';
+  res.data.forEach(function(h){
+    var ds=String(h.holiday_date).slice(0,10);
+    html+='<tr><td>'+esc(fmtDateID(ds))+'</td><td><b>'+esc(h.name)+'</b></td><td>'+esc(h.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+'</td><td><button class="btn btn-danger" type="button" data-del-hol="'+esc(h.id)+'" style="padding:8px 12px">Hapus</button></td></tr>';
+  });
+  box.innerHTML=html+'</tbody></table>';
+  box.querySelectorAll("[data-del-hol]").forEach(function(b){ b.addEventListener("click", function(){ deleteHoliday(b.dataset.delHol); }); });
+}
+bind("formHoliday","submit",async function(e){
+  e.preventDefault(); var msg=$("holMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
+  var payload={ holiday_date:$("holDate").value, name:$("holName").value.trim(), type:$("holType").value };
+  if(!payload.holiday_date||!payload.name){ msg.innerHTML='<div class="notice notice-danger">Tanggal dan nama wajib diisi.</div>'; return; }
+  var res=await sb.from("holidays").insert(payload);
+  if(res.error){
+    var em=res.error.message||String(res.error);
+    var isDup=(res.error.code==="23505"||/duplicate|unique/i.test(em));
+    msg.innerHTML='<div class="notice notice-danger">'+esc(isDup?"Tanggal ini sudah ada di daftar hari libur.":("Gagal: "+em))+'</div>';
+    return;
+  }
+  msg.innerHTML='<div class="notice notice-info">Hari libur ditambahkan.</div>';
+  e.target.reset(); $("holType").value="libur_nasional"; toast("Hari libur ditambahkan."); await loadAdminHolidays();
+});
+async function deleteHoliday(id){
+  if(!confirm("Hapus hari libur ini?")) return;
+  var res=await sb.from("holidays").delete().eq("id", id);
+  if(res.error){ toast("Gagal menghapus: "+(res.error.message||res.error)); return; }
+  toast("Hari libur dihapus."); await loadAdminHolidays();
+}
 async function deleteLocation(id){
   var used1=await sb.from("profiles").select("id").eq("office_id", id).limit(1);
   var used2=await sb.from("allowlist").select("email").eq("office_id", id).limit(1);
