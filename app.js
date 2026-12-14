@@ -176,10 +176,10 @@ async function ensureProfile(user){
       var allow2=await sb.from("allowlist").select("office_id").eq("email", email).maybeSingle();
       if(allow2.data && allow2.data.office_id && allow2.data.office_id!==prof.data.office_id){
         var upd2=await sb.from("profiles").update({office_id:allow2.data.office_id}).eq("id", user.id).select("*").single();
-        if(!upd2.error) return upd2.data;
+        if(!upd2.error){ maybeForcePasswordChange(upd2.data); return upd2.data; }
       }
     }catch(e){ console.warn(e); }
-    return prof.data;
+    maybeForcePasswordChange(prof.data); return prof.data;
   }
   // 2) cek daftar karyawan yang sudah didaftarkan
   var allow = await sb.from("allowlist").select("*").eq("email", email).maybeSingle();
@@ -190,11 +190,11 @@ async function ensureProfile(user){
     await sb.auth.signOut();
     throw new Error("Email "+email+" belum didaftarkan. Minta admin mendaftarkan email ini dulu, lalu masuk lagi.");
   }
-  var ins = await sb.from("profiles").insert({ id:user.id, email:email, full_name:row.full_name, role:row.role, position:row.position||null, office_id:row.office_id||null, is_active:true }).select("*").single();
+  var ins = await sb.from("profiles").insert({ id:user.id, email:email, full_name:row.full_name, role:row.role, position:row.position||null, office_id:row.office_id||null, must_change_password:row.must_change_password===true, is_active:true }).select("*").single();
   if(ins.error) throw new Error("Akunmu gagal dibuat. Coba masuk lagi, kalau masih gagal hubungi admin.");
   // seed admin: lengkapi daftarnya juga
   if(email===SEED_ADMIN_EMAIL){ try{ await sb.from("allowlist").upsert({email:email, full_name:row.full_name, role:"admin", position:"Super Admin"}); }catch(e){} }
-  return ins.data;
+  maybeForcePasswordChange(ins.data); return ins.data;
 }
 
 async function handleSession(session){
@@ -223,11 +223,14 @@ function showApp(){
 }
 
 /* ---- Nav ---- */
+function isAkunPage(){ return /(^|\/)akun(\.html)?$/.test((location.pathname||"").replace(/\/+$/,"")); }
+function maybeForcePasswordChange(p){ if(p && p.must_change_password===true && !isAkunPage()) location.replace("akun.html"); }
 function setActiveNav(){
   var path=(location.pathname||"").replace(/\/+$/, "");
   var page="beranda";
   if(/(^|\/)riwayat(\.html)?$/.test(path)) page="riwayat";
   else if(/(^|\/)notifikasi(\.html)?$/.test(path)) page="notifikasi";
+  else if(/(^|\/)akun(\.html)?$/.test(path)) page="akun";
   else if(/(^|\/)admin(\.html)?$/.test(path)) page="admin";
   document.querySelectorAll(".tabbar .tab").forEach(function(a){ a.classList.remove("active"); });
   var active=document.querySelector('.tabbar .tab[data-nav="'+page+'"]');

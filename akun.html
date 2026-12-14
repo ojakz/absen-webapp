@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+<link rel="apple-touch-icon" href="/favicon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0284c7" />
+<meta property="og:title" content="Presensi" />
+<meta property="og:description" content="Absensi karyawan dengan selfie saat berangkat dan pulang." />
+<meta property="og:image" content="https://tes-presensi-pdam.pages.dev/favicon.png" />
+<meta property="og:type" content="website" />
+<title>Akun — Presensi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <section id="appView" class="hidden">
+    <div class="topbar">
+      <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+    </div>
+
+    <nav class="tabbar" aria-label="Navigasi utama">
+      <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
+      <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab" data-nav="akun" href="akun.html">Akun</a>
+      <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
+    </nav>
+
+    <div id="view-akun">
+      <div class="card">
+        <h2>Akun saya</h2><p class="small">Data ini hanya bisa dibaca. Hubungi admin kalau ada yang salah.</p>
+        <div class="list mt">
+          <div class="rowitem"><div class="rowitem-main"><div class="tiny">Nama</div><div style="font-weight:800" id="akunName">—</div></div></div>
+          <div class="rowitem"><div class="rowitem-main"><div class="tiny">Email</div><div style="font-weight:800" id="akunEmail">—</div></div></div>
+          <div class="rowitem"><div class="rowitem-main"><div class="tiny">Jabatan</div><div style="font-weight:800" id="akunPosition">—</div></div></div>
+          <div class="rowitem"><div class="rowitem-main"><div class="tiny">Kantor</div><div style="font-weight:800" id="akunOffice">—</div></div></div>
+        </div>
+      </div>
+      <div class="card mt">
+        <h2>Ganti password</h2><p class="small">Masukkan password lama, lalu password baru minimal 6 karakter.</p>
+        <form id="formPassword" class="mt">
+          <div class="field"><label for="oldPass">Password lama</label><input id="oldPass" type="password" autocomplete="current-password" required></div>
+          <div class="field"><label for="newPass">Password baru</label><input id="newPass" type="password" autocomplete="new-password" required></div>
+          <div class="field"><label for="repeatPass">Ulangi password baru</label><input id="repeatPass" type="password" autocomplete="new-password" required></div>
+          <button class="btn btn-primary btn-block" id="btnChangePass" type="submit">Simpan password baru</button>
+          <div id="passMsg" class="mt"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+function renderAccount(){
+  var p=state.profile||{};
+  $("akunName").textContent=p.full_name||"—";
+  $("akunEmail").textContent=p.email||"—";
+  $("akunPosition").textContent=p.position||"—";
+  $("akunOffice").textContent=(p.office_id&&officeNameOf(p.office_id))||"Belum di-assign";
+}
+bind("formPassword","submit", async function(e){
+  e.preventDefault();
+  var msg=$("passMsg"); var btn=$("btnChangePass");
+  var oldP=$("oldPass").value, newP=$("newPass").value, rep=$("repeatPass").value;
+  if(newP.length<6){ msg.innerHTML='<div class="notice notice-danger">Password baru minimal 6 karakter.</div>'; return; }
+  if(newP!==rep){ msg.innerHTML='<div class="notice notice-danger">Ulangi password baru tidak sama.</div>'; return; }
+  if(newP===oldP){ msg.innerHTML='<div class="notice notice-danger">Password baru tidak boleh sama dengan password lama.</div>'; return; }
+  btn.disabled=true; msg.innerHTML='<span class="spin"></span> Menyimpan…';
+  var email=(state.profile&&state.profile.email)||(state.user&&state.user.email)||"";
+  var auth=await sb.auth.signInWithPassword({email:email,password:oldP});
+  if(auth.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Password lama salah. Coba lagi.</div>'; return; }
+  var upd=await sb.auth.updateUser({password:newP});
+  if(upd.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal mengganti password: '+esc(upd.error.message)+'</div>'; return; }
+  var pf=await sb.from("profiles").update({must_change_password:false}).eq("id",state.user.id);
+  if(pf.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Password diganti, tetapi status akun gagal diperbarui: '+esc(pf.error.message)+'</div>'; return; }
+  state.profile.must_change_password=false;
+  e.target.reset(); btn.disabled=false;
+  msg.innerHTML='<div class="notice notice-info">Password berhasil diganti.</div>';
+  toast("Password berhasil diganti.");
+});
+
+(async function(){
+  if(!sb){ location.replace("index.html"); return; }
+  try{
+    var s=await sb.auth.getSession();
+    if(!s || !s.data || !s.data.session){ location.replace("index.html"); return; }
+    state.user=s.data.session.user;
+    state.profile=await ensureProfile(state.user);
+    showApp();
+    await loadLocations();
+    renderAccount();
+  }catch(err){ console.error(err); location.replace("index.html"); }
+})();
+</script>
+</body>
+</html>
