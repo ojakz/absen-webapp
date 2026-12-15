@@ -157,6 +157,13 @@
     <div class="flex" style="justify-content:space-between"><h2>Ekspor XLSX</h2><button class="btn btn-ghost" id="btnCloseXlsx" type="button" style="padding:8px 12px">Tutup</button></div>
     <p class="small">Pilih periode rekap yang mau diekspor.</p>
     <div class="field">
+      <label for="xlsxReport">Jenis laporan</label>
+      <select id="xlsxReport">
+        <option value="daily">Rekap Harian</option>
+        <option value="per_employee">Per Pegawai</option>
+      </select>
+    </div>
+    <div class="field">
       <label for="xlsxMode">Periode</label>
       <select id="xlsxMode">
         <option value="filter">Sesuai filter tanggal</option>
@@ -298,13 +305,17 @@ function fmtDateShortID(dateStr){
   try{ var d=new Date(String(dateStr).slice(0,10)+"T00:00:00+07:00"); return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"2-digit",year:"numeric"}).format(d); }
   catch(e){ return String(dateStr).slice(0,10); }
 }
+function fmtDayNameID(dateStr){
+  try{ var d=new Date(String(dateStr).slice(0,10)+"T00:00:00+07:00"); return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",weekday:"long"}).format(d); }
+  catch(e){ return "-"; }
+}
 function fmtTimeXlsx(iso){
   if(!iso) return "—";
   try{
-    return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(iso)).replace(".",":");
+    return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(iso));
   }catch(e){
     var t=jakartaTimeStr(iso);
-    return (!t || t==="-") ? "—" : t.replace(".",":");
+    return (!t || t==="-") ? "—" : String(t).replace(".",":");
   }
 }
 function breakRangeXlsx(row){
@@ -335,6 +346,39 @@ function statusFillKey(row){
   if(ds==="lengkap") return "lengkap";
   return null;
 }
+function eachDateInRange(from,to){
+  var out=[];
+  var d=new Date(from+"T00:00:00Z");
+  var end=new Date(to+"T00:00:00Z");
+  for(; d<=end; d=new Date(d.getTime()+86400000)){
+    out.push(d.toISOString().slice(0,10));
+  }
+  return out;
+}
+function isWeekendDate(dateStr){
+  var d=new Date(dateStr+"T00:00:00Z");
+  var day=d.getUTCDay();
+  return day===0 || day===6;
+}
+function sanitizeSheetName(name, used){
+  var base=String(name||"Pegawai").replace(/[\\\/\?\*\[\]:]/g," ").trim() || "Pegawai";
+  if(base.length>31) base=base.slice(0,31).trim();
+  var candidate=base || "Pegawai";
+  var n=2;
+  while(used[candidate.toLowerCase()]){
+    var suffix=" "+n;
+    candidate=base.slice(0, Math.max(1, 31-suffix.length)).trim()+suffix;
+    n++;
+  }
+  used[candidate.toLowerCase()]=true;
+  return candidate;
+}
+function officeLabelForAllowRow(a){
+  var ids=employeeOfficeIdsForEmail(a.email);
+  var names=officeNamesByIds(ids);
+  if(names.length) return names.join(", ");
+  return officeNameOf(a.office_id)||"Belum di-assign";
+}
 async function fetchRecapForExport(range){
   var all=[];
   var pageSize=1000;
@@ -362,6 +406,29 @@ async function fetchRecapForExport(range){
   });
   return all;
 }
+async function fetchHolidaysForExport(range){
+  var q=sb.from("holidays").select("holiday_date,name,type").order("holiday_date",{ascending:true});
+  if(range.from) q=q.gte("holiday_date", range.from);
+  if(range.to) q=q.lte("holiday_date", range.to);
+  var res=await q;
+  if(res.error) throw res.error;
+  var map={};
+  (res.data||[]).forEach(function(h){
+    var d=String(h.holiday_date||"").slice(0,10);
+    if(!d) return;
+    if(!map[d]) map[d]=h.name||"Libur";
+  });
+  return map;
+}
+function profileByEmailMap(){
+  var map={};
+  Object.keys(profileMap||{}).forEach(function(id){
+    var p=profileMap[id]||{};
+    var k=String(p.email||"").trim().toLowerCase();
+    if(k) map[k]=p;
+  });
+  return map;
+}
 async function exportRecapXlsx(){
   if(typeof ExcelJS==="undefined"){
     toast("Ekspor XLSX gagal: library ExcelJS tidak bisa dimuat. Periksa koneksi internet lalu coba lagi.");
@@ -373,40 +440,186 @@ async function exportRecapXlsx(){
   if(btn) btn.disabled=true;
   if(msg) msg.innerHTML='<span class="spin"></span> Menyiapkan file...';
   try{
-    // fresh query (no status filter, no 500 limit)
+    var report=($("xlsxReport")&&$("xlsxReport").value)||"daily";
     var rows=await fetchRecapForExport(range);
-    var wb=new ExcelJS.Workbook();
-    wb.creator="Presensi PDAM";
-    wb.created=new Date();
-    var ws=wb.addWorksheet("Rekap Absensi", {views:[{state:"frozen", ySplit:4}]});
+    if(report==="per_employee"){
+      var holidays=await fetchHolidaysForExport(range);
+      await exportPerEmployeeXlsx(range, rows, holidays);
+    } else {
+      await exportDailyXlsx(range, rows);
+    }
+    if(msg) msg.innerHTML='<div class="notice notice-info">File XLSX berhasil diunduh.</div>';
+  }catch(e){
+    console.error(e);
+    if(msg) msg.innerHTML='<div class="notice notice-danger">Gagal ekspor XLSX: '+esc((e&&e.message)||String(e))+'</div>';
+    toast("Ekspor XLSX gagal: "+((e&&e.message)||e));
+  }finally{
+    if(btn) btn.disabled=false;
+  }
+}
+
+async function exportDailyXlsx(range, rows){
+  var wb=new ExcelJS.Workbook();
+  wb.creator="Presensi PDAM";
+  wb.created=new Date();
+  var ws=wb.addWorksheet("Rekap Absensi", {views:[{state:"frozen", ySplit:4}]});
+  ws.columns=[
+    {key:"tanggal", width:14},
+    {key:"nama", width:28},
+    {key:"jabatan", width:24},
+    {key:"kantor", width:26},
+    {key:"masuk", width:10},
+    {key:"istirahat", width:14},
+    {key:"pulang", width:10},
+    {key:"total", width:12},
+    {key:"status", width:18},
+    {key:"ket", width:28}
+  ];
+
+  ws.mergeCells("A1:J1");
+  ws.getCell("A1").value="PERUMDA AIR MINUM TIRTA OGAN";
+  ws.mergeCells("A2:J2");
+  ws.getCell("A2").value="Rekap Absensi Pegawai";
+  ws.mergeCells("A3:J3");
+  ws.getCell("A3").value="Periode: "+range.label;
+  ["A1","A2","A3"].forEach(function(addr){
+    var c=ws.getCell(addr);
+    c.font={name:"Arial", size: addr==="A1"?13:11, bold:true, color:{argb:"FF0F172A"}};
+    c.alignment={horizontal:"center", vertical:"middle"};
+  });
+  ws.getRow(1).height=20; ws.getRow(2).height=18; ws.getRow(3).height=18;
+
+  var headerRow=ws.getRow(4);
+  headerRow.values=["Tanggal","Nama","Jabatan","Kantor","Masuk","Istirahat","Pulang","Total Jam","Status","Keterangan"];
+  headerRow.height=20;
+  headerRow.eachCell(function(cell){
+    cell.font={name:"Arial", size:11, bold:true, color:{argb:"FFFFFFFF"}};
+    cell.fill={type:"pattern", pattern:"solid", fgColor:{argb:"FF0284C7"}};
+    cell.alignment={horizontal:"center", vertical:"middle", wrapText:true};
+    cell.border={top:{style:"thin",color:{argb:"FF94A3B8"}},left:{style:"thin",color:{argb:"FF94A3B8"}},bottom:{style:"thin",color:{argb:"FF94A3B8"}},right:{style:"thin",color:{argb:"FF94A3B8"}}};
+  });
+
+  var fills={
+    lengkap:{argb:"FFDBEAFE"},
+    warn:{argb:"FFFEF3C7"},
+    izin:{argb:"FFEDE9FE"},
+    sakit:{argb:"FFFFEDD5"},
+    istirahat:{argb:"FFCCFBF1"}
+  };
+
+  rows.forEach(function(r){
+    var p=profileMap[r.employee_id]||{};
+    var ket=[];
+    if(r.corrected_via_request) ket.push("Dikoreksi via pengajuan");
+    if(displayDayStatus(r)==="tidak_absen_pulang") ket.push("Belum absen pulang");
+    if(r.clock_in_status==="terlambat") ket.push("Terlambat masuk");
+    var row=ws.addRow([
+      fmtDateShortID(r.work_date),
+      p.full_name||"-",
+      p.position||"-",
+      officeNameOf(r.office_id)||"-",
+      fmtTimeXlsx(r.clock_in),
+      breakRangeXlsx(r),
+      fmtTimeXlsx(r.clock_out),
+      (r.total_hours==null||r.total_hours==="") ? "-" : fmtHours(r.total_hours),
+      statusLabelXlsx(r),
+      ket.join("; ")||"-"
+    ]);
+    var fillKey=statusFillKey(r);
+    row.eachCell(function(cell, colNumber){
+      cell.font={name:"Arial", size:10, color:{argb:"FF0F172A"}};
+      cell.border={top:{style:"thin",color:{argb:"FFCBD5E1"}},left:{style:"thin",color:{argb:"FFCBD5E1"}},bottom:{style:"thin",color:{argb:"FFCBD5E1"}},right:{style:"thin",color:{argb:"FFCBD5E1"}}};
+      cell.alignment={vertical:"middle", horizontal:(colNumber===1||colNumber===5||colNumber===6||colNumber===7||colNumber===8)?"center":"left", wrapText:true};
+      if(fillKey && fills[fillKey]) cell.fill={type:"pattern", pattern:"solid", fgColor:fills[fillKey]};
+    });
+    row.height=18;
+  });
+
+  if(!rows.length){
+    var emptyRow=ws.addRow(["Tidak ada data pada periode ini.","","","","","","","","",""]);
+    ws.mergeCells("A5:J5");
+    emptyRow.getCell(1).alignment={horizontal:"center", vertical:"middle"};
+    emptyRow.getCell(1).font={name:"Arial", size:10, italic:true, color:{argb:"FF64748B"}};
+  }
+
+  ws.autoFilter={from:"A4", to:"J4"};
+  ws.pageSetup={
+    paperSize:9, orientation:"landscape", fitToPage:true, fitToWidth:1, fitToHeight:0,
+    margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}
+  };
+  ws.pageSetup.printTitlesRow="4:4";
+  ws.headerFooter={oddFooter:"&LPerumda Air Minum Tirta Ogan&CRekap Absensi&RHal &P dari &N"};
+
+  await downloadWorkbook(wb, "rekap-absensi-"+range.from+"_"+range.to+".xlsx");
+  toast("XLSX rekap diunduh.");
+}
+
+async function downloadWorkbook(wb, filename){
+  var buf=await wb.xlsx.writeBuffer();
+  var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download=filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+}
+
+async function exportPerEmployeeXlsx(range, rows, holidays){
+  var wb=new ExcelJS.Workbook();
+  wb.creator="Presensi PDAM";
+  wb.created=new Date();
+  var roster=(allowRows||[]).slice().sort(function(a,b){
+    return String(a.full_name||"").localeCompare(String(b.full_name||""), "id", {sensitivity:"base"});
+  });
+  var byEmail=profileByEmailMap();
+  var byEmpId={};
+  (rows||[]).forEach(function(r){
+    var id=r.employee_id; if(!id) return;
+    if(!byEmpId[id]) byEmpId[id]={};
+    byEmpId[id][String(r.work_date||"").slice(0,10)]=r;
+  });
+  var dates=eachDateInRange(range.from, range.to);
+  var usedNames={};
+  var fills={
+    lengkap:{argb:"FFDBEAFE"},
+    warn:{argb:"FFFEF3C7"},
+    izin:{argb:"FFEDE9FE"},
+    sakit:{argb:"FFFFEDD5"},
+    istirahat:{argb:"FFCCFBF1"},
+    libur:{argb:"FFFEE2E2"},
+    bolong:{argb:"FFFCE7F3"}
+  };
+
+  roster.forEach(function(emp){
+    var sheetName=sanitizeSheetName(emp.full_name||emp.email||"Pegawai", usedNames);
+    var ws=wb.addWorksheet(sheetName, {views:[{state:"frozen", ySplit:5}]});
     ws.columns=[
       {key:"tanggal", width:14},
-      {key:"nama", width:28},
-      {key:"jabatan", width:24},
-      {key:"kantor", width:26},
+      {key:"hari", width:12},
       {key:"masuk", width:10},
       {key:"istirahat", width:14},
       {key:"pulang", width:10},
       {key:"total", width:12},
       {key:"status", width:18},
-      {key:"ket", width:28}
+      {key:"ket", width:36}
     ];
 
-    ws.mergeCells("A1:J1");
-    ws.getCell("A1").value="PERUMDA AIR MINUM TIRTA OGAN";
-    ws.mergeCells("A2:J2");
-    ws.getCell("A2").value="Rekap Absensi Pegawai";
-    ws.mergeCells("A3:J3");
-    ws.getCell("A3").value="Periode: "+range.label;
-    ["A1","A2","A3"].forEach(function(addr){
+    var empName=emp.full_name||"-";
+    var empPos=emp.position||"-";
+    var empOffice=officeLabelForAllowRow(emp);
+    ws.mergeCells("A1:H1"); ws.getCell("A1").value="PERUMDA AIR MINUM TIRTA OGAN";
+    ws.mergeCells("A2:H2"); ws.getCell("A2").value="Rekap Absensi Pegawai";
+    ws.mergeCells("A3:H3"); ws.getCell("A3").value=empName+" — "+empPos+" — "+empOffice;
+    ws.mergeCells("A4:H4"); ws.getCell("A4").value="Periode: "+range.label;
+    ["A1","A2","A3","A4"].forEach(function(addr){
       var c=ws.getCell(addr);
       c.font={name:"Arial", size: addr==="A1"?13:11, bold:true, color:{argb:"FF0F172A"}};
-      c.alignment={horizontal:"center", vertical:"middle"};
+      c.alignment={horizontal:"center", vertical:"middle", wrapText:true};
     });
-    ws.getRow(1).height=20; ws.getRow(2).height=18; ws.getRow(3).height=18;
+    ws.getRow(1).height=20; ws.getRow(2).height=18; ws.getRow(3).height=18; ws.getRow(4).height=18;
 
-    var headerRow=ws.getRow(4);
-    headerRow.values=["Tanggal","Nama","Jabatan","Kantor","Masuk","Istirahat","Pulang","Total Jam","Status","Keterangan"];
+    var headerRow=ws.getRow(5);
+    headerRow.values=["Tanggal","Hari","Masuk","Istirahat","Pulang","Total Jam","Status","Keterangan"];
     headerRow.height=20;
     headerRow.eachCell(function(cell){
       cell.font={name:"Arial", size:11, bold:true, color:{argb:"FFFFFFFF"}};
@@ -415,73 +628,110 @@ async function exportRecapXlsx(){
       cell.border={top:{style:"thin",color:{argb:"FF94A3B8"}},left:{style:"thin",color:{argb:"FF94A3B8"}},bottom:{style:"thin",color:{argb:"FF94A3B8"}},right:{style:"thin",color:{argb:"FF94A3B8"}}};
     });
 
-    var fills={
-      lengkap:{argb:"FFDBEAFE"},
-      warn:{argb:"FFFEF3C7"},
-      izin:{argb:"FFEDE9FE"},
-      sakit:{argb:"FFFFEDD5"},
-      istirahat:{argb:"FFCCFBF1"}
-    };
+    var profile=byEmail[String(emp.email||"").trim().toLowerCase()] || null;
+    var attMap=(profile && byEmpId[profile.id]) ? byEmpId[profile.id] : {};
+    var summary={hadir:0, telat:0, izin:0, sakit:0, istirahat:0, bolong:0, libur:0};
 
-    rows.forEach(function(r){
-      var p=profileMap[r.employee_id]||{};
-      var ket=[];
-      if(r.corrected_via_request) ket.push("Dikoreksi via pengajuan");
-      if(displayDayStatus(r)==="tidak_absen_pulang") ket.push("Belum absen pulang");
-      if(r.clock_in_status==="terlambat") ket.push("Terlambat masuk");
+    dates.forEach(function(dateStr){
+      var holidayName=holidays[dateStr] || "";
+      var weekend=isWeekendDate(dateStr);
+      var rec=attMap[dateStr] || null;
+      var status=""; var ket=[]; var fillKey=null;
+      var masuk="—", ist="—", pulang="—", total="—";
+
+      if(weekend || holidayName){
+        status="Libur";
+        fillKey="libur";
+        if(holidayName) ket.push(holidayName);
+        else ket.push("Akhir pekan");
+        summary.libur++;
+      } else if(rec){
+        masuk=fmtTimeXlsx(rec.clock_in);
+        ist=breakRangeXlsx(rec);
+        pulang=fmtTimeXlsx(rec.clock_out);
+        total=(rec.total_hours==null||rec.total_hours==="") ? "—" : fmtHours(rec.total_hours);
+        status=statusLabelXlsx(rec);
+        fillKey=statusFillKey(rec);
+        if(rec.corrected_via_request) ket.push("Dikoreksi via pengajuan");
+        if(displayDayStatus(rec)==="tidak_absen_pulang") ket.push("Belum absen pulang");
+        if(rec.clock_in_status==="terlambat") ket.push("Terlambat masuk");
+        var actualOffice=officeNameOf(rec.office_id)||"";
+        if(actualOffice && actualOffice!==empOffice) ket.push("Kantor aktual: "+actualOffice);
+        var ds=displayDayStatus(rec);
+        if(ds==="lengkap") summary.hadir++;
+        if(ds==="izin") summary.izin++;
+        if(ds==="sakit") summary.sakit++;
+        if(ds==="istirahat") summary.istirahat++;
+        if(rec.clock_in_status==="terlambat") summary.telat++;
+      } else {
+        status="Bolong";
+        fillKey="bolong";
+        ket.push("Tidak ada absensi");
+        summary.bolong++;
+      }
+
       var row=ws.addRow([
-        fmtDateShortID(r.work_date),
-        p.full_name||"-",
-        p.position||"-",
-        officeNameOf(r.office_id)||"-",
-        fmtTimeXlsx(r.clock_in),
-        breakRangeXlsx(r),
-        fmtTimeXlsx(r.clock_out),
-        (r.total_hours==null||r.total_hours==="") ? "-" : fmtHours(r.total_hours),
-        statusLabelXlsx(r),
+        fmtDateShortID(dateStr),
+        fmtDayNameID(dateStr),
+        masuk,
+        ist,
+        pulang,
+        total,
+        status,
         ket.join("; ")||"-"
       ]);
-      var fillKey=statusFillKey(r);
       row.eachCell(function(cell, colNumber){
         cell.font={name:"Arial", size:10, color:{argb:"FF0F172A"}};
         cell.border={top:{style:"thin",color:{argb:"FFCBD5E1"}},left:{style:"thin",color:{argb:"FFCBD5E1"}},bottom:{style:"thin",color:{argb:"FFCBD5E1"}},right:{style:"thin",color:{argb:"FFCBD5E1"}}};
-        cell.alignment={vertical:"middle", horizontal:(colNumber===1||colNumber===5||colNumber===6||colNumber===7||colNumber===8)?"center":"left", wrapText:true};
+        cell.alignment={vertical:"middle", horizontal:(colNumber===1||colNumber===3||colNumber===4||colNumber===5||colNumber===6||colNumber===7)?"center":"left", wrapText:true};
         if(fillKey && fills[fillKey]) cell.fill={type:"pattern", pattern:"solid", fgColor:fills[fillKey]};
       });
       row.height=18;
     });
 
-    if(!rows.length){
-      var emptyRow=ws.addRow(["Tidak ada data pada periode ini.","","","","","","","","",""]);
-      ws.mergeCells("A5:J5");
-      emptyRow.getCell(1).alignment={horizontal:"center", vertical:"middle"};
-      emptyRow.getCell(1).font={name:"Arial", size:10, italic:true, color:{argb:"FF64748B"}};
-    }
+    ws.addRow([]);
+    var sumTitle=ws.addRow(["Ringkasan","","","","","","",""]);
+    ws.mergeCells("A"+sumTitle.number+":H"+sumTitle.number);
+    sumTitle.getCell(1).value="Ringkasan";
+    sumTitle.getCell(1).font={name:"Arial", size:11, bold:true, color:{argb:"FF0F172A"}};
+    sumTitle.getCell(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFE2E8F0"}};
+    sumTitle.getCell(1).alignment={horizontal:"left", vertical:"middle"};
+    sumTitle.height=18;
 
-    ws.autoFilter={from:"A4", to:"J4"};
+    var sumRows=[
+      ["Hadir lengkap", summary.hadir],
+      ["Terlambat", summary.telat],
+      ["Izin", summary.izin],
+      ["Sakit", summary.sakit],
+      ["Istirahat", summary.istirahat],
+      ["Bolong", summary.bolong],
+      ["Libur", summary.libur]
+    ];
+    sumRows.forEach(function(sr){
+      var r=ws.addRow([sr[0], sr[1], "","","","","",""]);
+      ws.mergeCells("C"+r.number+":H"+r.number);
+      r.getCell(1).font={name:"Arial", size:10, bold:true};
+      r.getCell(2).font={name:"Arial", size:10, bold:true};
+      r.getCell(2).alignment={horizontal:"center"};
+      r.eachCell(function(cell){ cell.border={top:{style:"thin",color:{argb:"FFCBD5E1"}},left:{style:"thin",color:{argb:"FFCBD5E1"}},bottom:{style:"thin",color:{argb:"FFCBD5E1"}},right:{style:"thin",color:{argb:"FFCBD5E1"}}}; });
+    });
+
+    ws.autoFilter={from:"A5", to:"H5"};
     ws.pageSetup={
       paperSize:9, orientation:"landscape", fitToPage:true, fitToWidth:1, fitToHeight:0,
       margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}
     };
-    ws.pageSetup.printTitlesRow="4:4";
-    ws.headerFooter={oddFooter:"&LPerumda Air Minum Tirta Ogan&CRekap Absensi&RHal &P dari &N"};
+    ws.pageSetup.printTitlesRow="5:5";
+    ws.headerFooter={oddFooter:"&LPerumda Air Minum Tirta Ogan&C"+empName+"&RHal &P dari &N"};
+  });
 
-    var buf=await wb.xlsx.writeBuffer();
-    var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
-    var a=document.createElement("a");
-    a.href=URL.createObjectURL(blob);
-    a.download="rekap-absensi-"+range.from+"_"+range.to+".xlsx";
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
-    if(msg) msg.innerHTML='<div class="notice notice-info">File XLSX berhasil diunduh.</div>';
-    toast("XLSX rekap diunduh.");
-  }catch(e){
-    console.error(e);
-    if(msg) msg.innerHTML='<div class="notice notice-danger">Gagal ekspor XLSX: '+esc((e&&e.message)||String(e))+'</div>';
-    toast("Ekspor XLSX gagal: "+((e&&e.message)||e));
-  }finally{
-    if(btn) btn.disabled=false;
+  if(!roster.length){
+    var wsEmpty=wb.addWorksheet("Rekap");
+    wsEmpty.getCell("A1").value="Tidak ada data pegawai pada allowlist.";
   }
+
+  await downloadWorkbook(wb, "rekap-per-pegawai-"+range.from+"_"+range.to+".xlsx");
+  toast("XLSX per pegawai diunduh.");
 }
 
 function openXlsxModal(){
