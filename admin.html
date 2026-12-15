@@ -80,7 +80,7 @@
               <div class="field"><label for="alName">Nama lengkap</label><input id="alName" type="text" required placeholder="Nama karyawan"></div>
               <div class="field"><label for="alPosition">Jabatan</label><input id="alPosition" type="text" list="positionList" placeholder="mis. Operator IPA"><datalist id="positionList"><option value="Direktur"></option><option value="Kepala Bagian Teknik"></option><option value="Kepala Bagian Administrasi & Keuangan"></option><option value="Kepala Bagian Pelayanan"></option><option value="Kepala Bagian Cabang"></option><option value="Kepala Unit"></option><option value="Kasubag Keuangan"></option><option value="Kasubag Langganan"></option><option value="Kasubag Umum"></option><option value="Kasubag Produksi"></option><option value="Kasubag Distribusi & Pemeliharaan"></option><option value="Kasubag Perencanaan"></option><option value="Kasubag Pelayanan"></option><option value="Staff HR"></option><option value="Staff Keuangan"></option><option value="Staff Umum"></option><option value="Operator IPA"></option><option value="Petugas Lapangan"></option><option value="Petugas Inkaso"></option><option value="Super Admin"></option></datalist></div>
               <div class="field"><label for="alRole">Role (hak akses)</label><input id="alRole" type="text" list="roleList" value="employee" required><datalist id="roleList"><option value="employee"></option><option value="admin"></option></datalist></div>
-                            <div class="field"><label>Kantor</label><div id="alOfficeList" class="list" style="gap:8px"></div><div class="tiny">Boleh pilih lebih dari satu kantor.</div></div>
+                            <div class="field"><label>Kantor</label><div id="alOfficeList" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px"></div><div class="tiny">Boleh pilih lebih dari satu kantor.</div></div>
               <button class="btn btn-primary btn-block" type="submit">Tambah karyawan</button>
               <div id="allowMsg" class="mt"></div>
             </form>
@@ -129,7 +129,7 @@
     <div class="field"><label for="editEmpName">Nama</label><input id="editEmpName" type="text" readonly></div>
     <div class="field"><label for="editEmpPosition">Jabatan</label><input id="editEmpPosition" type="text" list="positionList" placeholder="mis. Operator IPA"></div>
     <div class="field"><label for="editEmpRole">Role (hak akses)</label><select id="editEmpRole"><option value="employee">employee</option><option value="admin">admin</option></select></div>
-    <div class="field"><label>Kantor</label><div id="editEmpOffices" class="list" style="gap:8px"></div><div class="tiny">Boleh pilih lebih dari satu kantor.</div></div>
+    <div class="field"><label>Kantor</label><div id="editEmpOffices" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 16px"></div><div class="tiny">Boleh pilih lebih dari satu kantor.</div></div>
     <div id="editEmpNote" class="small"></div>
     <button class="btn btn-ghost btn-block mt" id="btnResetPassword" type="button">Reset password</button>
     <div class="flex mt">
@@ -315,7 +315,7 @@ function renderOfficeCheckboxes(containerId, selectedIds){
   if(!state.locations.length){ box.innerHTML='<div class="small">Belum ada kantor.</div>'; return; }
   box.innerHTML=state.locations.map(function(l){
     var checked=set[l.id]?' checked':'';
-    return '<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" value="'+esc(l.id)+'"'+checked+'> <span>'+esc(l.name)+'</span></label>';
+    return '<label style="display:flex;gap:8px;align-items:center;justify-content:flex-start;font-weight:600;margin:0"><input type="checkbox" value="'+esc(l.id)+'"'+checked+'> <span>'+esc(l.name)+'</span></label>';
   }).join('');
 }
 function selectedOfficeIds(containerId){

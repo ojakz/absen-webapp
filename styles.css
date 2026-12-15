@@ -107,4 +107,4 @@ details{border:1px solid var(--line);border-radius:14px;padding:13px 14px;backgr
 .empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:15px;line-height:1.55}
 .spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:sp 0.8s linear infinite;display:inline-block;vertical-align:-3px}
 @keyframes sp{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}input[type="checkbox"]{width:auto;padding:0;accent-color:var(--accent,#0284c7)}
