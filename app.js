@@ -364,7 +364,7 @@ function renderToday(isWorkday){
   var kantorPusatInfo="";
   if(state.profile && state.profile.jenis_pegawai==="kantor"){
     var hasPusat=(myOfficeList()||[]).some(function(o){ return /kantor pusat/i.test(String(o&&o.name||"")); });
-    if(hasPusat) kantorPusatInfo='<div class="notice notice-info mt" style="margin-top:10px">Jam masuk pegawai kantor (Kantor Pusat): <b>08.00–08.30</b>.</div>';
+    if(hasPusat) kantorPusatInfo='<div class="notice notice-info mt" style="margin-top:10px">Jam masuk pegawai kantor: <b>08.00–08.30</b>.</div>';
   }
   if(isLeave) s.innerHTML="Hari ini tercatat <b>"+leaveLabel(row.day_status)+"</b> (disetujui admin). Tidak perlu absen."+kantorPusatInfo;
   else if(TEMP_FULL_FLEX && !row) s.innerHTML="Kamu belum absen masuk hari ini. Tekan tombol di atas untuk absen dengan selfie."+kantorPusatInfo;
