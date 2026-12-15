@@ -227,16 +227,7 @@ bind("formEmailAuth", "submit", async function(e){
   if(res.error){ showAuthError("Login gagal: "+res.error.message); return; }
   await handleSession(res.data.session);
 });
-bind("btnEmailSignup", "click", async function(){
-  clearAuthError(); if(!sb) return;
-  var email=$("authEmail").value.trim().toLowerCase(), pass=$("authPass").value;
-  if(!email||!pass){ showAuthError("Isi email dan password dulu, lalu klik Daftar pertama kali."); return; }
-  if(pass.length<6){ showAuthError("Password minimal 6 karakter."); return; }
-  var res=await sb.auth.signUp({email:email,password:pass});
-  if(res.error){ showAuthError("Pendaftaran gagal: "+res.error.message); return; }
-  if(res.data.session){ await handleSession(res.data.session); }
-  else { var i=$("authInfo"); if(i){ i.innerHTML="Pendaftaran terkirim. Cek email kamu untuk verifikasi, lalu masuk. Kalau emailmu belum didaftarkan, aksesmu akan ditolak setelah masuk."; i.classList.remove("hidden"); } }
-});
+
 bind("btnLogout", "click", async function(){ if(sb) await sb.auth.signOut(); location.hash=""; if($("authView")) showAuth(); else location.replace("index.html"); });
 
 async function ensureProfile(user){
@@ -278,7 +269,7 @@ function showApp(){
   var n=$("userName"); if(n) n.textContent=state.profile.full_name;
   var m=$("userMeta"); if(m) m.textContent=state.profile.email+" · "+(state.profile.position||state.profile.role);
   var av=$("userAvatar"); if(av) av.textContent=(state.profile.full_name||"?").trim().charAt(0).toUpperCase();
-  var t=$("tabAdmin"); if(t) t.classList.toggle("hidden", state.profile.role!=="admin");
+  var t=$("tabAdmin"); if(t) t.classList.toggle("hidden", !(state.profile.role==="admin" || state.profile.role==="kepegawaian"));
   tickClock();
 }
 
