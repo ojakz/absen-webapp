@@ -80,11 +80,11 @@
               <div class="field"><label for="alName">Nama lengkap</label><input id="alName" type="text" required placeholder="Nama karyawan"></div>
               <div class="field"><label for="alPosition">Jabatan</label><input id="alPosition" type="text" list="positionList" placeholder="mis. Operator IPA"><datalist id="positionList"><option value="Direktur"></option><option value="Kepala Bagian Teknik"></option><option value="Kepala Bagian Administrasi & Keuangan"></option><option value="Kepala Bagian Pelayanan"></option><option value="Kepala Bagian Cabang"></option><option value="Kepala Unit"></option><option value="Kasubag Keuangan"></option><option value="Kasubag Langganan"></option><option value="Kasubag Umum"></option><option value="Kasubag Produksi"></option><option value="Kasubag Distribusi & Pemeliharaan"></option><option value="Kasubag Perencanaan"></option><option value="Kasubag Pelayanan"></option><option value="Staff HR"></option><option value="Staff Keuangan"></option><option value="Staff Umum"></option><option value="Operator IPA"></option><option value="Petugas Lapangan"></option><option value="Petugas Inkaso"></option><option value="Super Admin"></option></datalist></div>
               <div class="field"><label for="alRole">Role (hak akses)</label><input id="alRole" type="text" list="roleList" value="employee" required><datalist id="roleList"><option value="employee"></option><option value="admin"></option></datalist></div>
-              <div class="field"><label for="alOffice">Kantor</label><select id="alOffice" required><option value="">Pilih kantor…</option></select></div>
+                            <div class="field"><label>Kantor</label><div id="alOfficeList" class="list" style="gap:8px"></div><div class="tiny">Boleh pilih lebih dari satu kantor.</div></div>
               <button class="btn btn-primary btn-block" type="submit">Tambah karyawan</button>
               <div id="allowMsg" class="mt"></div>
             </form>
-            <div class="field mt"><label for="allowSearch">Cari karyawan</label><input id="allowSearch" type="search" placeholder="Cari nama, jabatan, atau kantor…"></div>
+                        <div class="field mt"><label for="allowSearch">Cari karyawan</label><input id="allowSearch" type="search" placeholder="Cari nama, jabatan, atau kantor..."></div>
             <div id="allowList" class="table-wrap mt"><div class="empty">Memuat daftar karyawan…</div></div>
           </div>
         </section>
@@ -129,6 +129,7 @@
     <div class="field"><label for="editEmpName">Nama</label><input id="editEmpName" type="text" readonly></div>
     <div class="field"><label for="editEmpPosition">Jabatan</label><input id="editEmpPosition" type="text" list="positionList" placeholder="mis. Operator IPA"></div>
     <div class="field"><label for="editEmpRole">Role (hak akses)</label><select id="editEmpRole"><option value="employee">employee</option><option value="admin">admin</option></select></div>
+    <div class="field"><label>Kantor</label><div id="editEmpOffices" class="list" style="gap:8px"></div><div class="tiny">Boleh pilih lebih dari satu kantor.</div></div>
     <div id="editEmpNote" class="small"></div>
     <button class="btn btn-ghost btn-block mt" id="btnResetPassword" type="button">Reset password</button>
     <div class="flex mt">
@@ -156,8 +157,24 @@
 <script>
 var profileMap={};
 var allowRows=[];
+var employeeOfficeMap={};
 var editEmpEmail=null;
 state.adminRecapRows=[];
+function employeeOfficeIdsForEmail(email){
+  var k=String(email||"").trim().toLowerCase();
+  return (employeeOfficeMap[k]||[]).slice();
+}
+async function loadEmployeeOffices(){
+  employeeOfficeMap={};
+  var res=await sb.from("employee_offices").select("employee_email, office_id");
+  if(res.error){ console.warn("employee_offices gagal dimuat:", res.error.message); return; }
+  (res.data||[]).forEach(function(r){
+    var k=String(r.employee_email||"").trim().toLowerCase();
+    if(!k) return;
+    if(!employeeOfficeMap[k]) employeeOfficeMap[k]=[];
+    if(r.office_id) employeeOfficeMap[k].push(r.office_id);
+  });
+}
 function setAdminSection(name){
   document.querySelectorAll(".admin-section").forEach(function(s){ s.classList.toggle("hidden", s.dataset.section!==name); });
   document.querySelectorAll(".admin-section-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.section===name); });
@@ -187,6 +204,7 @@ async function loadAdmin(){
   var profs=await sb.from("profiles").select("*");
   profileMap={}; if(!profs.error) profs.data.forEach(function(p){ profileMap[p.id]=p; });
   await loadLocations(); renderLocationAdmin();
+  await loadEmployeeOffices();
   await Promise.all([loadAdminRecap(), loadAdminCorrections(), loadAdminLeaves(), loadAllowlist()]);
 }
 async function fetchRecap(){
@@ -278,11 +296,46 @@ async function loadAllowlist(){
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat daftar karyawan: '+esc(res.error.message)+'</div>'; return; }
   allowRows=res.data||[];
   renderAllowlist();
+  renderOfficeCheckboxes("alOfficeList", selectedOfficeIds("alOfficeList"));
 }
 function officeOptionsHtml(selectedId){
   var html='<option value="">Belum di-assign</option>';
   state.locations.forEach(function(l){ html+='<option value="'+esc(l.id)+'"'+(l.id===selectedId?' selected':'')+'>'+esc(l.name)+'</option>'; });
   return html;
+}
+function officeNamesByIds(ids){
+  var map={}; (ids||[]).forEach(function(id){ map[id]=true; });
+  var names=[];
+  state.locations.forEach(function(l){ if(map[l.id]) names.push(l.name); });
+  return names;
+}
+function renderOfficeCheckboxes(containerId, selectedIds){
+  var box=$(containerId); if(!box) return;
+  var set={}; (selectedIds||[]).forEach(function(id){ set[id]=true; });
+  if(!state.locations.length){ box.innerHTML='<div class="small">Belum ada kantor.</div>'; return; }
+  box.innerHTML=state.locations.map(function(l){
+    var checked=set[l.id]?' checked':'';
+    return '<label style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" value="'+esc(l.id)+'"'+checked+'> <span>'+esc(l.name)+'</span></label>';
+  }).join('');
+}
+function selectedOfficeIds(containerId){
+  var box=$(containerId); if(!box) return [];
+  var ids=[]; box.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb){ ids.push(cb.value); });
+  return ids;
+}
+async function syncEmployeeOffices(email, officeIds){
+  var del=await sb.from("employee_offices").delete().eq("employee_email", email);
+  if(del.error) return {error:del.error};
+  if(!officeIds.length) return {error:null};
+  var rows=officeIds.map(function(id){ return {employee_email:email, office_id:id}; });
+  var ins=await sb.from("employee_offices").insert(rows);
+  return {error:ins.error||null};
+}
+function employeeOfficeLabel(a){
+  var ids=employeeOfficeIdsForEmail(a.email);
+  var names=officeNamesByIds(ids);
+  if(names.length) return names.join(", ");
+  return officeNameOf(a.office_id)||"Belum di-assign";
 }
 function renderAllowlist(){
   var box=$("allowList");
@@ -290,33 +343,26 @@ function renderAllowlist(){
   var q=((($("allowSearch")&&$("allowSearch").value)||"").trim().toLowerCase());
   var rows=allowRows.filter(function(a){
     if(!q) return true;
-    var office=officeNameOf(a.office_id)||"Belum di-assign";
+    var office=employeeOfficeLabel(a);
     return (String(a.full_name||"")+" "+String(a.position||"")+" "+office).toLowerCase().indexOf(q)>=0;
   });
   if(!rows.length){ box.innerHTML='<div class="empty">Tidak ada karyawan yang cocok dengan pencarian.</div>'; return; }
   var html='<table><thead><tr><th>Nama</th><th>NIK</th><th>No. HP/WA</th><th>Alamat</th><th>Jabatan</th><th>Kantor</th><th>Email</th><th>Role</th><th>Aksi</th></tr></thead><tbody>';
   rows.forEach(function(a){
-    html+='<tr><td><b>'+esc(a.full_name)+'</b></td><td>—</td><td>—</td><td>—</td><td>'+esc(a.position||"—")+'</td><td><select class="office-select" data-office-email="'+esc(a.email)+'" aria-label="Kantor '+esc(a.full_name)+'">'+officeOptionsHtml(a.office_id)+'</select></td><td>'+esc(a.email)+'</td><td><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></td><td><button class="btn btn-ghost" type="button" data-edit-email="'+esc(a.email)+'" style="padding:8px 12px">Edit</button></td></tr>';
+    html+='<tr><td><b>'+esc(a.full_name)+'</b></td><td>-</td><td>-</td><td>-</td><td>'+esc(a.position||"-")+'</td><td>'+esc(employeeOfficeLabel(a))+'</td><td>'+esc(a.email)+'</td><td><span class="badge '+(a.role==="admin"?"badge-accent":"badge-soft")+'">'+esc(a.role)+'</span></td><td><button class="btn btn-ghost" type="button" data-edit-email="'+esc(a.email)+'" style="padding:8px 12px">Edit</button></td></tr>';
   });
   box.innerHTML=html+'</tbody></table>';
-  box.querySelectorAll("[data-office-email]").forEach(function(sel){ sel.addEventListener("change", function(){ updateEmployeeOffice(sel.dataset.officeEmail, sel); }); });
   box.querySelectorAll("[data-edit-email]").forEach(function(b){ b.addEventListener("click", function(){ openEditEmployee(b.dataset.editEmail); }); });
 }
-async function updateEmployeeOffice(email, sel){
-  var row=allowRows.filter(function(a){ return a.email===email; })[0]||{};
-  var prev=row.office_id||"";
-  var val=sel.value||null;
-  sel.disabled=true;
-  var al=await sb.from("allowlist").update({ office_id:val }).eq("email", email);
-  if(al.error){ sel.disabled=false; sel.value=prev; toast("Gagal menyimpan kantor: "+al.error.message); return; }
-  var pf=await sb.from("profiles").update({ office_id:val }).eq("email", email);
-  if(pf.error){
-    await sb.from("allowlist").update({ office_id:prev||null }).eq("email", email);
-    sel.disabled=false; sel.value=prev;
-    toast("Gagal menyimpan kantor: "+pf.error.message); return;
+
+
+function renderEditOfficeCheckboxes(){
+  if(!editEmpEmail) return;
+  var ids=employeeOfficeIdsForEmail(editEmpEmail);
+  if(!ids.length && (allowRows.filter(function(a){return a.email===editEmpEmail;})[0]||{}).office_id){
+    ids=[(allowRows.filter(function(a){return a.email===editEmpEmail;})[0]||{}).office_id];
   }
-  row.office_id=val; sel.disabled=false;
-  toast("Kantor karyawan diperbarui.");
+  renderOfficeCheckboxes("editEmpOffices", ids);
 }
 function openEditEmployee(email){
   var row=allowRows.filter(function(a){ return a.email===email; })[0]; if(!row) return;
@@ -328,6 +374,7 @@ function openEditEmployee(email){
   $("editEmpRole").disabled=!!self;
   $("editEmpNote").textContent=self?"role sendiri tidak bisa diubah":"";
   $("editEmpMsg").innerHTML="";
+  renderEditOfficeCheckboxes();
   $("editEmpModal").classList.add("open");
 }
 function closeEditEmployee(){ $("editEmpModal").classList.remove("open"); editEmpEmail=null; }
@@ -340,20 +387,33 @@ bind("btnSaveEditEmp","click",async function(){
   var role=row.role||"employee";
   if(!$("editEmpRole").disabled) role=$("editEmpRole").value;
   var position=$("editEmpPosition").value.trim()||null;
+  var officeIds=selectedOfficeIds("editEmpOffices");
+  var mirrorOfficeId=officeIds.length?officeIds[0]:null;
+  var prevOfficeIds=employeeOfficeIdsForEmail(editEmpEmail);
   var msg=$("editEmpMsg"); var btn=$("btnSaveEditEmp");
   if(role==="admin" && row.role!=="admin" && !$("editEmpRole").disabled){
     if(!confirm("Yakin jadikan "+(row.full_name||row.email)+" admin?")) return;
   }
-  btn.disabled=true; msg.innerHTML='<span class="spin"></span> Menyimpan…';
-  var al=await sb.from("allowlist").update({ position:position, role:role }).eq("email", editEmpEmail);
+  btn.disabled=true; msg.innerHTML='<span class="spin"></span> Menyimpan...';
+  var al=await sb.from("allowlist").update({ position:position, role:role, office_id:mirrorOfficeId }).eq("email", editEmpEmail);
   if(al.error){ btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal menyimpan: '+esc(al.error.message)+'</div>'; return; }
-  var pf=await sb.from("profiles").update({ position:position, role:role }).eq("email", editEmpEmail);
+  var pf=await sb.from("profiles").update({ position:position, role:role, office_id:mirrorOfficeId }).eq("email", editEmpEmail);
   if(pf.error){
-    await sb.from("allowlist").update({ position:row.position||null, role:row.role||"employee" }).eq("email", editEmpEmail);
+    await sb.from("allowlist").update({ position:row.position||null, role:row.role||"employee", office_id:row.office_id||null }).eq("email", editEmpEmail);
     btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal menyimpan: '+esc(pf.error.message)+'</div>'; return;
   }
-  btn.disabled=false; closeEditEmployee(); toast("Data pegawai diperbarui."); await loadAllowlist();
+  var sync=await syncEmployeeOffices(editEmpEmail, officeIds);
+  if(sync.error){
+    await sb.from("allowlist").update({ position:row.position||null, role:row.role||"employee", office_id:row.office_id||null }).eq("email", editEmpEmail);
+    await sb.from("profiles").update({ position:row.position||null, role:row.role||"employee", office_id:row.office_id||null }).eq("email", editEmpEmail);
+    await syncEmployeeOffices(editEmpEmail, prevOfficeIds);
+    btn.disabled=false; msg.innerHTML='<div class="notice notice-danger">Gagal menyimpan kantor: '+esc(sync.error.message)+'</div>'; return;
+  }
+  row.position=position; row.role=role; row.office_id=mirrorOfficeId;
+  employeeOfficeMap[String(editEmpEmail||"").trim().toLowerCase()]=officeIds.slice();
+  btn.disabled=false; closeEditEmployee(); toast("Data pegawai diperbarui."); await loadEmployeeOffices(); renderAllowlist();
 });
+
 function closeResetPass(){ $("resetPassModal").classList.remove("open"); $("resetTempPass").value=""; }
 bind("btnCloseResetPass","click",closeResetPass);
 bind("resetPassModal","click",function(e){ if(e.target===$("resetPassModal")) closeResetPass(); });
@@ -381,26 +441,30 @@ bind("btnResetPassword","click",async function(){
 });
 bind("allowSearch","input",renderAllowlist);
 bind("formAllowlist", "submit", async function(e){
-  e.preventDefault(); var msg=$("allowMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
-  var payload={ email:$("alEmail").value.trim().toLowerCase(), full_name:$("alName").value.trim(), position:$("alPosition").value.trim()||null, role:$("alRole").value.trim()||"employee", office_id:$("alOffice").value||null };
+  e.preventDefault(); var msg=$("allowMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan...';
+  var officeIds=selectedOfficeIds("alOfficeList");
+  var payload={ email:$("alEmail").value.trim().toLowerCase(), full_name:$("alName").value.trim(), position:$("alPosition").value.trim()||null, role:$("alRole").value.trim()||"employee", office_id:officeIds.length?officeIds[0]:null };
   var res=await sb.from("allowlist").upsert(payload);
   if(res.error){ msg.innerHTML='<div class="notice notice-danger">Gagal: '+esc(res.error.message)+'</div>'; return; }
+  var sync=await syncEmployeeOffices(payload.email, officeIds);
+  if(sync.error){ msg.innerHTML='<div class="notice notice-danger">Data karyawan tersimpan, tapi kantor gagal disimpan: '+esc(sync.error.message)+'</div>'; await loadEmployeeOffices(); renderAllowlist(); return; }
   msg.innerHTML='<div class="notice notice-info">Ditambahkan. Karyawan itu sekarang bisa login / daftar sendiri dengan email tersebut.</div>';
-  e.target.reset(); $("alRole").value="employee"; loadAllowlist();
+  e.target.reset(); $("alRole").value="employee"; renderOfficeCheckboxes("alOfficeList", []); await loadEmployeeOffices(); loadAllowlist();
 });
 function renderLocationAdmin(){
   var box=$("locList");
   if(!state.locations.length){ box.innerHTML='<div class="empty">Belum ada kantor. Tambahkan lewat form di atas.</div>'; }
   else{
     box.innerHTML=state.locations.map(function(l){
-      return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(l.name)+'</div><div class="small">'+esc(l.lat)+', '+esc(l.lng)+' · radius '+esc(l.radius_m)+' m</div></div><button class="btn btn-danger" type="button" data-del-loc="'+esc(l.id)+'" style="padding:9px 12px">Hapus</button></div>';
+      return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(l.name)+'</div><div class="small">'+esc(l.lat)+', '+esc(l.lng)+' | radius '+esc(l.radius_m)+' m</div></div><button class="btn btn-danger" type="button" data-del-loc="'+esc(l.id)+'" style="padding:9px 12px">Hapus</button></div>';
     }).join("");
     box.querySelectorAll("[data-del-loc]").forEach(function(b){ b.addEventListener("click", function(){ deleteLocation(b.dataset.delLoc); }); });
   }
-  var sel=$("alOffice"); var cur=sel.value;
-  sel.innerHTML='<option value="">Pilih kantor…</option>'+state.locations.map(function(l){ return '<option value="'+esc(l.id)+'">'+esc(l.name)+'</option>'; }).join("");
-  if(cur) sel.value=cur;
+  var prev=selectedOfficeIds("alOfficeList");
+  renderOfficeCheckboxes("alOfficeList", prev);
+  if(typeof renderEditOfficeCheckboxes==="function") renderEditOfficeCheckboxes();
 }
+
 bind("formLocation", "submit", async function(e){
   e.preventDefault(); var msg=$("locMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
   var payload={ name:$("locName").value.trim(), lat:parseFloat($("locLat").value), lng:parseFloat($("locLng").value), radius_m:parseInt($("locRadius").value,10)||50 };
@@ -446,10 +510,11 @@ async function deleteHoliday(id){
 async function deleteLocation(id){
   var used1=await sb.from("profiles").select("id").eq("office_id", id).limit(1);
   var used2=await sb.from("allowlist").select("email").eq("office_id", id).limit(1);
-  if((used1.data&&used1.data.length)||(used2.data&&used2.data.length)){ toast("Kantor ini masih dipakai karyawan, jadi tidak bisa dihapus. Pindahkan dulu karyawannya ke kantor lain."); return; }
+  var used3=await sb.from("employee_offices").select("office_id").eq("office_id", id).limit(1);
+  if((used1.data&&used1.data.length)||(used2.data&&used2.data.length)||(used3.data&&used3.data.length)){ toast("Kantor ini masih dipakai karyawan, jadi tidak bisa dihapus. Pindahkan dulu karyawannya ke kantor lain."); return; }
   var del=await sb.from("work_locations").delete().eq("id", id);
   if(del.error){ toast("Gagal menghapus: "+del.error.message); return; }
-  toast("Kantor dihapus."); await loadLocations(); renderLocationAdmin();
+  toast("Kantor dihapus."); await loadLocations(); await loadEmployeeOffices(); renderLocationAdmin(); renderAllowlist();
 }
 (async function(){
   if(!sb){ location.replace("index.html"); return; }
