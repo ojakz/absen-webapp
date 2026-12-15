@@ -56,20 +56,21 @@
               <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option></select></div>
               <button class="btn btn-primary" type="submit">Terapkan</button>
               <button class="btn btn-ghost" type="button" id="btnCsv">Export CSV</button>
+            <button class="btn btn-ghost" type="button" id="btnXlsx">Ekspor XLSX</button>
             </form>
-            <div id="adminRecap" class="table-wrap mt"><div class="empty">Memuat rekap…</div></div>
+            <div id="adminRecap" class="table-wrap mt"><div class="empty">Memuat rekap...</div></div>
           </div>
         </section>
         <section class="admin-section hidden" data-section="corrections">
           <div class="card">
             <h2>Pengajuan koreksi — pending</h2><p class="small">Setujui untuk memperbarui hari itu dan menandainya sudah dikoreksi.</p>
-            <div id="adminCorrections" class="list mt"><div class="empty">Memuat…</div></div>
+            <div id="adminCorrections" class="list mt"><div class="empty">Memuat...</div></div>
           </div>
         </section>
         <section class="admin-section hidden" data-section="leaves">
           <div class="card">
             <h2>Pengajuan izin — pending</h2><p class="small">Setujui untuk mencatat hari itu sebagai izin / sakit / istirahat. Kalau hari itu sudah ada absen masuk, pengajuan tidak bisa disetujui.</p>
-            <div id="adminLeaves" class="list mt"><div class="empty">Memuat…</div></div>
+            <div id="adminLeaves" class="list mt"><div class="empty">Memuat...</div></div>
           </div>
         </section>
         <section class="admin-section hidden" data-section="biodata">
@@ -85,7 +86,7 @@
               <div id="allowMsg" class="mt"></div>
             </form>
                         <div class="field mt"><label for="allowSearch">Cari karyawan</label><input id="allowSearch" type="search" placeholder="Cari nama, jabatan, atau kantor..."></div>
-            <div id="allowList" class="table-wrap mt"><div class="empty">Memuat daftar karyawan…</div></div>
+            <div id="allowList" class="table-wrap mt"><div class="empty">Memuat daftar karyawan...</div></div>
           </div>
         </section>
         <section class="admin-section hidden" data-section="holidays">
@@ -98,7 +99,7 @@
               <button class="btn btn-primary btn-block" type="submit">Tambah hari libur</button>
               <div id="holMsg" class="mt"></div>
             </form>
-            <div id="holList" class="table-wrap mt"><div class="empty">Memuat daftar hari libur…</div></div>
+            <div id="holList" class="table-wrap mt"><div class="empty">Memuat daftar hari libur...</div></div>
           </div>
         </section>
         <section class="admin-section hidden" data-section="locations">
@@ -114,7 +115,7 @@
               <button class="btn btn-primary btn-block" type="submit">Tambah kantor</button>
               <div id="locMsg" class="mt"></div>
             </form>
-            <div id="locList" class="list mt"><div class="empty">Memuat daftar kantor…</div></div>
+            <div id="locList" class="list mt"><div class="empty">Memuat daftar kantor...</div></div>
           </div>
         </section>
       </main>
@@ -150,9 +151,35 @@
   </div>
 </div>
 
+<!-- EKSPOR XLSX MODAL -->
+<div class="modal-back" id="xlsxModal" role="dialog" aria-modal="true" aria-label="Ekspor XLSX">
+  <div class="modal">
+    <div class="flex" style="justify-content:space-between"><h2>Ekspor XLSX</h2><button class="btn btn-ghost" id="btnCloseXlsx" type="button" style="padding:8px 12px">Tutup</button></div>
+    <p class="small">Pilih periode rekap yang mau diekspor.</p>
+    <div class="field">
+      <label for="xlsxMode">Periode</label>
+      <select id="xlsxMode">
+        <option value="filter">Sesuai filter tanggal</option>
+        <option value="month">Pilih bulan</option>
+      </select>
+    </div>
+    <div id="xlsxFilterInfo" class="notice notice-info mt">Menggunakan rentang filter tanggal yang aktif.</div>
+    <div class="field mt hidden" id="xlsxMonthWrap">
+      <label for="xlsxMonth">Bulan</label>
+      <input id="xlsxMonth" type="month">
+    </div>
+    <div class="flex mt">
+      <button class="btn btn-ghost" id="btnCancelXlsx" type="button" style="flex:1">Batal</button>
+      <button class="btn btn-primary" id="btnDoXlsx" type="button" style="flex:1">Ekspor</button>
+    </div>
+    <div id="xlsxMsg" class="mt"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="app.js"></script>
 <script>
 var profileMap={};
@@ -166,10 +193,10 @@ function employeeOfficeIdsForEmail(email){
 }
 async function loadEmployeeOffices(){
   employeeOfficeMap={};
-  var res=await sb.from("employee_offices").select("email, office_id");
+  var res=await sb.from("employee_offices").select("employee_email, office_id");
   if(res.error){ console.warn("employee_offices gagal dimuat:", res.error.message); return; }
   (res.data||[]).forEach(function(r){
-    var k=String(r.email||"").trim().toLowerCase();
+    var k=String(r.employee_email||r.email||"").trim().toLowerCase();
     if(!k) return;
     if(!employeeOfficeMap[k]) employeeOfficeMap[k]=[];
     if(r.office_id) employeeOfficeMap[k].push(r.office_id);
@@ -236,6 +263,255 @@ bind("btnCsv", "click", async function(){
     toast("CSV rekap diunduh.");
   }catch(e){ toast("Export CSV gagal: "+(e.message||e)); }
 });
+
+function xlsxPeriodRange(){
+  var mode=($("xlsxMode")&&$("xlsxMode").value)||"filter";
+  if(mode==="month"){
+    var mv=$("xlsxMonth")?$("xlsxMonth").value:"";
+    if(!mv) return {error:"Pilih bulan dulu."};
+    var parts=mv.split("-");
+    var y=parseInt(parts[0],10), m=parseInt(parts[1],10);
+    var last=new Date(y, m, 0).getDate();
+    var mm=String(m).padStart(2,"0");
+    return {from:y+"-"+mm+"-01", to:y+"-"+mm+"-"+String(last).padStart(2,"0"), label:fmtMonthID(y+"-"+mm+"-01")};
+  }
+  var from=$("fFrom")?$("fFrom").value:"";
+  var to=$("fTo")?$("fTo").value:"";
+  if(!from && !to){
+    var now=new Date();
+    var y2=now.getFullYear(), m2=now.getMonth()+1;
+    var last2=new Date(y2,m2,0).getDate();
+    var mm2=String(m2).padStart(2,"0");
+    from=y2+"-"+mm2+"-01"; to=y2+"-"+mm2+"-"+String(last2).padStart(2,"0");
+  }else{
+    if(!from) from=to;
+    if(!to) to=from;
+  }
+  return {from:from, to:to, label:fmtDateID(from)+" - "+fmtDateID(to)};
+}
+function fmtMonthID(dateStr){
+  try{ var d=new Date(dateStr+"T00:00:00+07:00"); return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",month:"long",year:"numeric"}).format(d); }
+  catch(e){ return dateStr; }
+}
+function fmtDateShortID(dateStr){
+  if(!dateStr) return "-";
+  try{ var d=new Date(String(dateStr).slice(0,10)+"T00:00:00+07:00"); return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"2-digit",month:"2-digit",year:"numeric"}).format(d); }
+  catch(e){ return String(dateStr).slice(0,10); }
+}
+function fmtTimeXlsx(iso){
+  if(!iso) return "—";
+  try{
+    return new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(iso)).replace(".",":");
+  }catch(e){
+    var t=jakartaTimeStr(iso);
+    return (!t || t==="-") ? "—" : t.replace(".",":");
+  }
+}
+function breakRangeXlsx(row){
+  if(!row||!row.istirahat_keluar) return "—";
+  var a=fmtTimeXlsx(row.istirahat_keluar);
+  var b=row.istirahat_masuk?fmtTimeXlsx(row.istirahat_masuk):"—";
+  return a+"–"+b;
+}
+function statusLabelXlsx(row){
+  var ds=displayDayStatus(row);
+  if(ds==="lengkap") return "Lengkap";
+  if(ds==="jam_kurang") return "Jam kurang";
+  if(ds==="tidak_absen_pulang") return "Tidak absen pulang";
+  if(ds==="izin") return "Izin";
+  if(ds==="sakit") return "Sakit";
+  if(ds==="istirahat") return "Istirahat";
+  return "Belum pulang";
+}
+function statusFillKey(row){
+  var ds=displayDayStatus(row);
+  if(ds==="izin") return "izin";
+  if(ds==="sakit") return "sakit";
+  if(ds==="istirahat") return "istirahat";
+  if(ds==="tidak_absen_pulang") return "warn";
+  if(ds==="jam_kurang") return "warn";
+  if(ds==="belum_pulang") return "warn";
+  if(row && row.clock_in_status==="terlambat") return "warn";
+  if(ds==="lengkap") return "lengkap";
+  return null;
+}
+async function fetchRecapForExport(range){
+  var all=[];
+  var pageSize=1000;
+  var from=0;
+  while(true){
+    var q=sb.from("attendance").select("*").order("work_date",{ascending:true}).range(from, from+pageSize-1);
+    if(range.from) q=q.gte("work_date", range.from);
+    if(range.to) q=q.lte("work_date", range.to);
+    var res=await q;
+    if(res.error) throw res.error;
+    var batch=res.data||[];
+    all=all.concat(batch);
+    if(batch.length < pageSize) break;
+    from += pageSize;
+    if(from > 50000) break;
+  }
+  // stable sort: date ASC then name ASC
+  all.sort(function(a,b){
+    var da=String(a.work_date||""); var db=String(b.work_date||"");
+    if(da<db) return -1; if(da>db) return 1;
+    var pa=profileMap[a.employee_id]||{}; var pb=profileMap[b.employee_id]||{};
+    var na=String(pa.full_name||"").toLowerCase(); var nb=String(pb.full_name||"").toLowerCase();
+    if(na<nb) return -1; if(na>nb) return 1;
+    return 0;
+  });
+  return all;
+}
+async function exportRecapXlsx(){
+  if(typeof ExcelJS==="undefined"){
+    toast("Ekspor XLSX gagal: library ExcelJS tidak bisa dimuat. Periksa koneksi internet lalu coba lagi.");
+    return;
+  }
+  var range=xlsxPeriodRange();
+  if(range.error){ toast(range.error); return; }
+  var btn=$("btnDoXlsx"); var msg=$("xlsxMsg");
+  if(btn) btn.disabled=true;
+  if(msg) msg.innerHTML='<span class="spin"></span> Menyiapkan file...';
+  try{
+    // fresh query (no status filter, no 500 limit)
+    var rows=await fetchRecapForExport(range);
+    var wb=new ExcelJS.Workbook();
+    wb.creator="Presensi PDAM";
+    wb.created=new Date();
+    var ws=wb.addWorksheet("Rekap Absensi", {views:[{state:"frozen", ySplit:4}]});
+    ws.columns=[
+      {key:"tanggal", width:14},
+      {key:"nama", width:28},
+      {key:"jabatan", width:24},
+      {key:"kantor", width:26},
+      {key:"masuk", width:10},
+      {key:"istirahat", width:14},
+      {key:"pulang", width:10},
+      {key:"total", width:12},
+      {key:"status", width:18},
+      {key:"ket", width:28}
+    ];
+
+    ws.mergeCells("A1:J1");
+    ws.getCell("A1").value="PERUMDA AIR MINUM TIRTA OGAN";
+    ws.mergeCells("A2:J2");
+    ws.getCell("A2").value="Rekap Absensi Pegawai";
+    ws.mergeCells("A3:J3");
+    ws.getCell("A3").value="Periode: "+range.label;
+    ["A1","A2","A3"].forEach(function(addr){
+      var c=ws.getCell(addr);
+      c.font={name:"Arial", size: addr==="A1"?13:11, bold:true, color:{argb:"FF0F172A"}};
+      c.alignment={horizontal:"center", vertical:"middle"};
+    });
+    ws.getRow(1).height=20; ws.getRow(2).height=18; ws.getRow(3).height=18;
+
+    var headerRow=ws.getRow(4);
+    headerRow.values=["Tanggal","Nama","Jabatan","Kantor","Masuk","Istirahat","Pulang","Total Jam","Status","Keterangan"];
+    headerRow.height=20;
+    headerRow.eachCell(function(cell){
+      cell.font={name:"Arial", size:11, bold:true, color:{argb:"FFFFFFFF"}};
+      cell.fill={type:"pattern", pattern:"solid", fgColor:{argb:"FF0284C7"}};
+      cell.alignment={horizontal:"center", vertical:"middle", wrapText:true};
+      cell.border={top:{style:"thin",color:{argb:"FF94A3B8"}},left:{style:"thin",color:{argb:"FF94A3B8"}},bottom:{style:"thin",color:{argb:"FF94A3B8"}},right:{style:"thin",color:{argb:"FF94A3B8"}}};
+    });
+
+    var fills={
+      lengkap:{argb:"FFDBEAFE"},
+      warn:{argb:"FFFEF3C7"},
+      izin:{argb:"FFEDE9FE"},
+      sakit:{argb:"FFFFEDD5"},
+      istirahat:{argb:"FFCCFBF1"}
+    };
+
+    rows.forEach(function(r){
+      var p=profileMap[r.employee_id]||{};
+      var ket=[];
+      if(r.corrected_via_request) ket.push("Dikoreksi via pengajuan");
+      if(displayDayStatus(r)==="tidak_absen_pulang") ket.push("Belum absen pulang");
+      if(r.clock_in_status==="terlambat") ket.push("Terlambat masuk");
+      var row=ws.addRow([
+        fmtDateShortID(r.work_date),
+        p.full_name||"-",
+        p.position||"-",
+        officeNameOf(r.office_id)||"-",
+        fmtTimeXlsx(r.clock_in),
+        breakRangeXlsx(r),
+        fmtTimeXlsx(r.clock_out),
+        (r.total_hours==null||r.total_hours==="") ? "-" : fmtHours(r.total_hours),
+        statusLabelXlsx(r),
+        ket.join("; ")||"-"
+      ]);
+      var fillKey=statusFillKey(r);
+      row.eachCell(function(cell, colNumber){
+        cell.font={name:"Arial", size:10, color:{argb:"FF0F172A"}};
+        cell.border={top:{style:"thin",color:{argb:"FFCBD5E1"}},left:{style:"thin",color:{argb:"FFCBD5E1"}},bottom:{style:"thin",color:{argb:"FFCBD5E1"}},right:{style:"thin",color:{argb:"FFCBD5E1"}}};
+        cell.alignment={vertical:"middle", horizontal:(colNumber===1||colNumber===5||colNumber===6||colNumber===7||colNumber===8)?"center":"left", wrapText:true};
+        if(fillKey && fills[fillKey]) cell.fill={type:"pattern", pattern:"solid", fgColor:fills[fillKey]};
+      });
+      row.height=18;
+    });
+
+    if(!rows.length){
+      var emptyRow=ws.addRow(["Tidak ada data pada periode ini.","","","","","","","","",""]);
+      ws.mergeCells("A5:J5");
+      emptyRow.getCell(1).alignment={horizontal:"center", vertical:"middle"};
+      emptyRow.getCell(1).font={name:"Arial", size:10, italic:true, color:{argb:"FF64748B"}};
+    }
+
+    ws.autoFilter={from:"A4", to:"J4"};
+    ws.pageSetup={
+      paperSize:9, orientation:"landscape", fitToPage:true, fitToWidth:1, fitToHeight:0,
+      margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}
+    };
+    ws.pageSetup.printTitlesRow="4:4";
+    ws.headerFooter={oddFooter:"&LPerumda Air Minum Tirta Ogan&CRekap Absensi&RHal &P dari &N"};
+
+    var buf=await wb.xlsx.writeBuffer();
+    var blob=new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="rekap-absensi-"+range.from+"_"+range.to+".xlsx";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+    if(msg) msg.innerHTML='<div class="notice notice-info">File XLSX berhasil diunduh.</div>';
+    toast("XLSX rekap diunduh.");
+  }catch(e){
+    console.error(e);
+    if(msg) msg.innerHTML='<div class="notice notice-danger">Gagal ekspor XLSX: '+esc((e&&e.message)||String(e))+'</div>';
+    toast("Ekspor XLSX gagal: "+((e&&e.message)||e));
+  }finally{
+    if(btn) btn.disabled=false;
+  }
+}
+
+function openXlsxModal(){
+  var m=$("xlsxModal"); if(!m) return;
+  if($("xlsxMsg")) $("xlsxMsg").innerHTML="";
+  var mode=$("xlsxMode"); if(mode) mode.value="filter";
+  var fFrom=$("fFrom")?$("fFrom").value:"";
+  var fTo=$("fTo")?$("fTo").value:"";
+  var info=$("xlsxFilterInfo");
+  if(info){
+    if(fFrom||fTo){ info.textContent="Menggunakan rentang filter tanggal: "+(fFrom||fTo)+" s/d "+(fTo||fFrom)+"."; }
+    else { info.textContent="Filter tanggal kosong, jadi ekspor memakai bulan berjalan."; }
+  }
+  var mw=$("xlsxMonthWrap"); if(mw) mw.classList.add("hidden");
+  var mi=$("xlsxMonth");
+  if(mi && !mi.value){ var now=new Date(); mi.value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"); }
+  m.classList.add("open");
+}
+function closeXlsxModal(){ var m=$("xlsxModal"); if(m) m.classList.remove("open"); }
+bind("btnXlsx","click", openXlsxModal);
+bind("btnCloseXlsx","click", closeXlsxModal);
+bind("btnCancelXlsx","click", closeXlsxModal);
+bind("xlsxModal","click", function(e){ if(e.target===$("xlsxModal")) closeXlsxModal(); });
+bind("xlsxMode","change", function(){
+  var monthMode=$("xlsxMode") && $("xlsxMode").value==="month";
+  var mw=$("xlsxMonthWrap"); if(mw) mw.classList.toggle("hidden", !monthMode);
+  var info=$("xlsxFilterInfo"); if(info) info.classList.toggle("hidden", monthMode);
+});
+bind("btnDoXlsx","click", exportRecapXlsx);
+
 async function loadAdminCorrections(){
   var box=$("adminCorrections");
   var res=await sb.from("correction_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
@@ -324,10 +600,10 @@ function selectedOfficeIds(containerId){
   return ids;
 }
 async function syncEmployeeOffices(email, officeIds){
-  var del=await sb.from("employee_offices").delete().eq("email", email);
+  var del=await sb.from("employee_offices").delete().eq("employee_email", email);
   if(del.error) return {error:del.error};
   if(!officeIds.length) return {error:null};
-  var rows=officeIds.map(function(id){ return {email:email, office_id:id}; });
+  var rows=officeIds.map(function(id){ return {employee_email:email, office_id:id}; });
   var ins=await sb.from("employee_offices").insert(rows);
   return {error:ins.error||null};
 }
@@ -466,7 +742,7 @@ function renderLocationAdmin(){
 }
 
 bind("formLocation", "submit", async function(e){
-  e.preventDefault(); var msg=$("locMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
+  e.preventDefault(); var msg=$("locMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan...';
   var payload={ name:$("locName").value.trim(), lat:parseFloat($("locLat").value), lng:parseFloat($("locLng").value), radius_m:parseInt($("locRadius").value,10)||50 };
   if(!payload.name||isNaN(payload.lat)||isNaN(payload.lng)){ msg.innerHTML='<div class="notice notice-danger">Nama, latitude, dan longitude wajib diisi dengan angka yang benar.</div>'; return; }
   var res=await sb.from("work_locations").insert(payload);
@@ -488,7 +764,7 @@ async function loadAdminHolidays(){
   box.querySelectorAll("[data-del-hol]").forEach(function(b){ b.addEventListener("click", function(){ deleteHoliday(b.dataset.delHol); }); });
 }
 bind("formHoliday","submit",async function(e){
-  e.preventDefault(); var msg=$("holMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan…';
+  e.preventDefault(); var msg=$("holMsg"); msg.innerHTML='<span class="spin"></span> Menyimpan...';
   var payload={ holiday_date:$("holDate").value, name:$("holName").value.trim(), type:$("holType").value };
   if(!payload.holiday_date||!payload.name){ msg.innerHTML='<div class="notice notice-danger">Tanggal dan nama wajib diisi.</div>'; return; }
   var res=await sb.from("holidays").insert(payload);
