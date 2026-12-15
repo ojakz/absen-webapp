@@ -163,6 +163,12 @@
         <option value="per_employee">Per Pegawai</option>
       </select>
     </div>
+    <div class="field hidden" id="xlsxEmployeeWrap">
+      <label for="xlsxEmployee">Pegawai</label>
+      <select id="xlsxEmployee">
+        <option value="">Semua pegawai</option>
+      </select>
+    </div>
     <div class="field">
       <label for="xlsxMode">Periode</label>
       <select id="xlsxMode">
@@ -568,9 +574,14 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
   var wb=new ExcelJS.Workbook();
   wb.creator="Presensi PDAM";
   wb.created=new Date();
+  var selectedEmail=(($("xlsxEmployee")&&$("xlsxEmployee").value)||"").trim().toLowerCase();
   var roster=(allowRows||[]).slice().sort(function(a,b){
     return String(a.full_name||"").localeCompare(String(b.full_name||""), "id", {sensitivity:"base"});
   });
+  if(selectedEmail){
+    roster=roster.filter(function(a){ return String(a.email||"").trim().toLowerCase()===selectedEmail; });
+    if(!roster.length){ throw new Error("Pegawai yang dipilih tidak ditemukan di daftar karyawan."); }
+  }
   var byEmail=profileByEmailMap();
   var byEmpId={};
   (rows||[]).forEach(function(r){
@@ -730,14 +741,51 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
     wsEmpty.getCell("A1").value="Tidak ada data pegawai pada allowlist.";
   }
 
-  await downloadWorkbook(wb, "rekap-per-pegawai-"+range.from+"_"+range.to+".xlsx");
-  toast("XLSX per pegawai diunduh.");
+  var fileName = selectedEmail
+    ? ("rekap-"+slugifyName((roster[0]&&roster[0].full_name)||"pegawai")+"-"+range.from+"_"+range.to+".xlsx")
+    : ("rekap-per-pegawai-"+range.from+"_"+range.to+".xlsx");
+  await downloadWorkbook(wb, fileName);
+  toast(selectedEmail ? "XLSX pegawai diunduh." : "XLSX per pegawai diunduh.");
 }
 
+function slugifyName(s){
+  return String(s||"pegawai").toLowerCase()
+    .replace(/[^a-z0-9]+/g,"-")
+    .replace(/^-+|-+$/g,"")
+    .replace(/-{2,}/g,"-") || "pegawai";
+}
+function refreshXlsxEmployeeOptions(){
+  var sel=$("xlsxEmployee"); if(!sel) return;
+  var prev=String(sel.value||"").toLowerCase();
+  var rows=(allowRows||[]).slice().sort(function(a,b){
+    return String(a.full_name||"").localeCompare(String(b.full_name||""), "id", {sensitivity:"base"});
+  });
+  var html='<option value="">Semua pegawai</option>';
+  rows.forEach(function(a){
+    var email=String(a.email||"").trim().toLowerCase();
+    var name=String(a.full_name||a.email||"-");
+    html+='<option value="'+esc(email)+'">'+esc(name)+'</option>';
+  });
+  sel.innerHTML=html;
+  if(prev && rows.some(function(a){ return String(a.email||"").trim().toLowerCase()===prev; })){
+    sel.value=prev;
+  } else {
+    sel.value="";
+  }
+}
+function syncXlsxModalFields(){
+  var report=($("xlsxReport")&&$("xlsxReport").value)||"daily";
+  var empWrap=$("xlsxEmployeeWrap"); if(empWrap) empWrap.classList.toggle("hidden", report!=="per_employee");
+  var monthMode=$("xlsxMode") && $("xlsxMode").value==="month";
+  var mw=$("xlsxMonthWrap"); if(mw) mw.classList.toggle("hidden", !monthMode);
+  var info=$("xlsxFilterInfo"); if(info) info.classList.toggle("hidden", monthMode);
+}
 function openXlsxModal(){
   var m=$("xlsxModal"); if(!m) return;
   if($("xlsxMsg")) $("xlsxMsg").innerHTML="";
   var mode=$("xlsxMode"); if(mode) mode.value="filter";
+  var report=$("xlsxReport"); if(report) report.value="daily";
+  refreshXlsxEmployeeOptions();
   var fFrom=$("fFrom")?$("fFrom").value:"";
   var fTo=$("fTo")?$("fTo").value:"";
   var info=$("xlsxFilterInfo");
@@ -745,9 +793,9 @@ function openXlsxModal(){
     if(fFrom||fTo){ info.textContent="Menggunakan rentang filter tanggal: "+(fFrom||fTo)+" s/d "+(fTo||fFrom)+"."; }
     else { info.textContent="Filter tanggal kosong, jadi ekspor memakai bulan berjalan."; }
   }
-  var mw=$("xlsxMonthWrap"); if(mw) mw.classList.add("hidden");
   var mi=$("xlsxMonth");
   if(mi && !mi.value){ var now=new Date(); mi.value=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0"); }
+  syncXlsxModalFields();
   m.classList.add("open");
 }
 function closeXlsxModal(){ var m=$("xlsxModal"); if(m) m.classList.remove("open"); }
@@ -755,11 +803,8 @@ bind("btnXlsx","click", openXlsxModal);
 bind("btnCloseXlsx","click", closeXlsxModal);
 bind("btnCancelXlsx","click", closeXlsxModal);
 bind("xlsxModal","click", function(e){ if(e.target===$("xlsxModal")) closeXlsxModal(); });
-bind("xlsxMode","change", function(){
-  var monthMode=$("xlsxMode") && $("xlsxMode").value==="month";
-  var mw=$("xlsxMonthWrap"); if(mw) mw.classList.toggle("hidden", !monthMode);
-  var info=$("xlsxFilterInfo"); if(info) info.classList.toggle("hidden", monthMode);
-});
+bind("xlsxMode","change", syncXlsxModalFields);
+bind("xlsxReport","change", syncXlsxModalFields);
 bind("btnDoXlsx","click", exportRecapXlsx);
 
 async function loadAdminCorrections(){
