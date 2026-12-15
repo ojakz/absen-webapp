@@ -5,19 +5,20 @@ masuk–istirahat–pulang dengan selfie + GPS, pengajuan izin/sakit, koreksi
 absen, kalender absen & hari libur, dan dashboard admin.
 
 **Status:** v1 fitur lengkap, tahap pra-rollout. Live di
-https://tes-presensi-pdam.pages.dev (staging; produksi dipisah saat rollout
-resmi — project Supabase baru + domain resmi).
+https://absensiperumda.pages.dev (URL sementara yang lebih simpel;
+https://tes-presensi-pdam.pages.dev tetap hidup sebagai cadangan/staging;
+produksi dipisah saat rollout resmi — project Supabase baru + domain resmi).
 
-**Sinkron terakhir:** 14 Des 2026.
+**Sinkron terakhir:** 15 Des 2026.
 
 ## Fitur
 
-- **Absen masuk / istirahat / pulang** — selfie wajib + GPS dengan hard gate
-  radius kantor (100 m); di luar radius ditolak, tanpa lokasi tetap tersimpan
-  (strict gate menyusul). Istirahat sekali sehari, dua tombol, auto-close
+- **Absen masuk / istirahat / pulang** — selfie wajib + GPS hard gate radius
+  kantor (100 m) + strict gate (tanpa lokasi ditolak, sejak 15 Des). Istirahat sekali sehari, dua tombol, auto-close
   kalau lupa absen masuk istirahat lalu langsung pulang.
-- **Multi-kantor** — 17 lokasi kerja terdaftar; tiap karyawan di-assign satu
-  kantor. Belum di-assign = "Belum di-assign", GPS gate mati untuk pegawai itu.
+- **Multi-kantor** — 17 lokasi terdaftar & ter-crosscheck; pegawai bisa
+  punya banyak kantor (semua setara), gate lolos di radius salah satu,
+  rekap mencatat lokasi aktual absen. 0 kantor = gate mati.
 - **Izin / sakit / istirahat (sehari penuh)** — pengajuan dari Beranda,
   admin menyetujui/menolak.
 - **Koreksi absen** — lupa absen pulang → notifikasi + pengajuan koreksi,
@@ -26,7 +27,12 @@ resmi — project Supabase baru + domain resmi).
   cuti bersama, Sabtu–Minggu), warna status (lengkap/telat/izin/sakit/bolong),
   daftar hari libur bulan itu. Data libur di tabel `holidays` (seed SKB
   3 Menteri 2026), admin kelola lewat section "Kalender Libur".
-- **Dashboard admin** — sidebar: Rekap (+ ekspor CSV 13 kolom), Perbaikan
+- **Jam kerja** — jenis pegawai kantor/operator; pegawai kantor di Kantor
+  Pusat saklek masuk 08.00–08.30, lewat itu terlambat + menitnya tercatat
+  (`late_minutes`); operator bebas; absen libur/weekend tetap bisa.
+- **Dashboard admin** — sidebar: Rekap (+ ekspor XLSX siap print: Rekap
+  Harian / Per Pegawai pilih satu atau semua, pewarnaan status, kop;
+  CSV 13 kolom tetap ada), Perbaikan
   Absen, Perizinan, List Biodata Karyawan (edit kantor/jabatan/role, reset
   password), Daftar Lokasi Absen, Kalender Libur.
 - **Manage account** — halaman Akun, ganti password (minta password lama),
@@ -75,8 +81,10 @@ GitHub ↔ Cloudflare belum diputuskan. File yang di-deploy: semua halaman +
 
 ## Roadmap
 
-- Assign 7 pegawai yang belum punya kantor; strict GPS gate
-  (`require_location = true`); matikan `full_flex` saat jam kerja resmi siap.
+- Role & scope: admin / kepegawaian / supervisor (Kepala Unit + Kasubag) /
+  pegawai; tab Admin vs Kepegawaian dipisah; hapus self-register (akun
+  hanya dibuat admin); Koreksi Absen umum (lupa pulang = salah satu alasan);
+  biodata card library kepegawaian; libur auto-seed tiap awal tahun.
 - Pisah staging/produksi saat rollout: project Supabase baru (skema + seed +
   akun dibuat ulang password awal baru), domain resmi PDAM (subdomain absen
   via Cloudflare Pages custom domain), email perusahaan bila diputuskan.
