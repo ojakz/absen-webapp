@@ -168,18 +168,29 @@ function breakRange(row){ if(!row||!row.istirahat_keluar) return "—"; return j
 function clockInStatusForNow(){ if(TEMP_FULL_FLEX) return "tepat_waktu"; var p=jakartaParts(); var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10); return mins<=9*60 ? "tepat_waktu" : "terlambat"; }
 function leaveLabel(t){ return t==="izin"?"Izin":t==="sakit"?"Sakit":t==="istirahat"?"Istirahat":(t||""); }
 function displayDayStatus(row){ if(!row) return ""; if(row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat") return row.day_status; if(!row.clock_out && row.work_date && row.work_date<jakartaDateStr()) return "tidak_absen_pulang"; return row.day_status||""; }
-function statusBadge(row){
+function lateMinutesOf(row){
+  var v=row && row.late_minutes;
+  var n=Number(v);
+  if(!isFinite(n) || n<=0) return 0;
+  return Math.round(n);
+}
+function lateLabel(row){
+  var m=lateMinutesOf(row);
+  return m>0 ? ("Terlambat "+m+" mnt") : "Terlambat";
+}
+function statusBadge(row, opts){
+  opts=opts||{};
   if(!row) return '<span class="badge badge-soft">Belum masuk</span>';
   var ds=displayDayStatus(row);
   if(ds==="lengkap") return '<span class="badge badge-ok">Lengkap</span>';
-  if(ds==="jam_kurang") return '<span class="badge badge-warn">Jam kurang</span>';
+  if(ds==="jam_kurang") return opts.hideJamKurang ? '<span class="badge badge-ok">Lengkap</span>' : '<span class="badge badge-warn">Jam kurang</span>';
   if(ds==="tidak_absen_pulang") return '<span class="badge badge-danger">Tidak absen pulang</span>';
   if(ds==="izin") return '<span class="badge badge-accent">Izin</span>';
   if(ds==="sakit") return '<span class="badge badge-warn">Sakit</span>';
   if(ds==="istirahat") return '<span class="badge badge-soft">Istirahat</span>';
   return '<span class="badge badge-warn">Belum pulang</span>';
 }
-function inBadge(row){ if(!row||!row.clock_in) return ""; return row.clock_in_status==="terlambat" ? '<span class="badge badge-danger">Terlambat</span>' : '<span class="badge badge-ok">Tepat waktu</span>'; }
+function inBadge(row){ if(!row||!row.clock_in) return ""; return row.clock_in_status==="terlambat" ? '<span class="badge badge-danger">'+esc(lateLabel(row))+'</span>' : '<span class="badge badge-ok">Tepat waktu</span>'; }
 
 function tickClock(){
   var p=jakartaParts(); var el=$("liveClock"); if(el) el.textContent=p.hour+":"+p.minute+":"+p.second;
@@ -328,7 +339,7 @@ function renderToday(isWorkday){
   var hours=row?row.total_hours:null;
   if(row&&row.clock_in&&!row.clock_out){ hours=(Date.now()-new Date(row.clock_in).getTime())/3600000; }
   $("statHours").textContent=hours!=null?fmtHours(hours):"—";
-  $("statHoursBadge").innerHTML=row?statusBadge(row):'<span class="badge badge-soft">Belum masuk</span>';
+  $("statHoursBadge").innerHTML=row?statusBadge(row,{hideJamKurang:true}):'<span class="badge badge-soft">Belum masuk</span>';
   var bInfo=$("breakInfo"); var bTxt=breakSummary(row,"sedang istirahat");
   if(bTxt){ bInfo.textContent=bTxt; bInfo.classList.remove("hidden"); } else { bInfo.textContent=""; bInfo.classList.add("hidden"); }
   var btn=$("btnClockAction");
@@ -349,14 +360,20 @@ function renderToday(isWorkday){
     bIn.disabled=!onBreak;
   }
   var s=$("flexSummary");
-  if(isLeave) s.innerHTML="Hari ini tercatat <b>"+leaveLabel(row.day_status)+"</b> (disetujui admin). Tidak perlu absen.";
-  else if(TEMP_FULL_FLEX && !row) s.innerHTML="Kamu belum absen masuk hari ini. Tekan tombol di atas untuk absen dengan selfie.";
-  else if(TEMP_FULL_FLEX && row && !row.clock_out) s.innerHTML="Masuk pukul <b>"+jakartaTimeStr(row.clock_in)+"</b>. Tekan tombol di atas untuk absen pulang dengan selfie.";
-  else if(TEMP_FULL_FLEX && row && row.clock_out) s.innerHTML="Selesai hari ini: masuk <b>"+jakartaTimeStr(row.clock_in)+"</b>, pulang <b>"+jakartaTimeStr(row.clock_out)+"</b>, total <b>"+fmtHours(row.total_hours)+"</b>.";
+  var lateNote=(row&&row.clock_in_status==="terlambat")?(" ("+lateLabel(row).toLowerCase()+")"):"";
+  var kantorPusatInfo="";
+  if(state.profile && state.profile.jenis_pegawai==="kantor"){
+    var hasPusat=(myOfficeList()||[]).some(function(o){ return /kantor pusat/i.test(String(o&&o.name||"")); });
+    if(hasPusat) kantorPusatInfo='<div class="notice notice-info mt" style="margin-top:10px">Jam masuk pegawai kantor (Kantor Pusat): <b>08.00–08.30</b>.</div>';
+  }
+  if(isLeave) s.innerHTML="Hari ini tercatat <b>"+leaveLabel(row.day_status)+"</b> (disetujui admin). Tidak perlu absen."+kantorPusatInfo;
+  else if(TEMP_FULL_FLEX && !row) s.innerHTML="Kamu belum absen masuk hari ini. Tekan tombol di atas untuk absen dengan selfie."+kantorPusatInfo;
+  else if(TEMP_FULL_FLEX && row && !row.clock_out) s.innerHTML="Masuk pukul <b>"+jakartaTimeStr(row.clock_in)+"</b>"+lateNote+". Tekan tombol di atas untuk absen pulang dengan selfie."+kantorPusatInfo;
+  else if(TEMP_FULL_FLEX && row && row.clock_out) s.innerHTML="Selesai hari ini: masuk <b>"+jakartaTimeStr(row.clock_in)+"</b>"+lateNote+", pulang <b>"+jakartaTimeStr(row.clock_out)+"</b>, total <b>"+fmtHours(row.total_hours)+"</b>."+(row.corrected_via_request?" Absen ini dikoreksi lewat pengajuan yang disetujui admin.":"")+kantorPusatInfo;
   else if(!isWorkday) s.innerHTML="Hari ini bukan hari kerja, jadi tidak ada kewajiban absen.";
-  else if(!row) s.innerHTML="Kamu belum absen masuk hari ini. Masuk sampai <b>09.00</b> masih tepat waktu, dan jam pulangmu = jam masuk + 8 jam.";
-  else if(row&&!row.clock_out) s.innerHTML="Masuk pukul <b>"+jakartaTimeStr(row.clock_in)+"</b> ("+(row.clock_in_status==="terlambat"?"terlambat":"tepat waktu")+"). Pulang paling awal pukul <b>"+target+"</b> agar genap 8 jam."+(row.corrected_via_request?" Absen ini sudah dikoreksi lewat pengajuan.":"");
-  else s.innerHTML="Selesai hari ini: masuk <b>"+jakartaTimeStr(row.clock_in)+"</b>, pulang <b>"+jakartaTimeStr(row.clock_out)+"</b>, total <b>"+fmtHours(row.total_hours)+"</b>. "+(row.day_status==="jam_kurang"?"Total jam masih di bawah 8 jam (jam kurang).":"Kerja 8 jam terpenuhi.")+(row.corrected_via_request?" Absen ini dikoreksi lewat pengajuan yang disetujui admin.":"");
+  else if(!row) s.innerHTML="Kamu belum absen masuk hari ini. Masuk sampai <b>09.00</b> masih tepat waktu, dan jam pulangmu = jam masuk + 8 jam."+kantorPusatInfo;
+  else if(row&&!row.clock_out) s.innerHTML="Masuk pukul <b>"+jakartaTimeStr(row.clock_in)+"</b> ("+(row.clock_in_status==="terlambat"?lateLabel(row).toLowerCase():"tepat waktu")+"). Pulang paling awal pukul <b>"+target+"</b> agar genap 8 jam."+(row.corrected_via_request?" Absen ini sudah dikoreksi lewat pengajuan.":"")+kantorPusatInfo;
+  else s.innerHTML="Selesai hari ini: masuk <b>"+jakartaTimeStr(row.clock_in)+"</b>"+lateNote+", pulang <b>"+jakartaTimeStr(row.clock_out)+"</b>, total <b>"+fmtHours(row.total_hours)+"</b>."+(row.corrected_via_request?" Absen ini dikoreksi lewat pengajuan yang disetujui admin.":"")+kantorPusatInfo;
 }
 
 /* ---- Notifikasi lupa pulang + badge (shared) ---- */
