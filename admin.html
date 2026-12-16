@@ -895,11 +895,12 @@ async function reviewCorrection(id, approve){
     }
     function isPusatOffice(office){ return !!(office && /kantor pusat/i.test(String(office.name||""))); }
     function lateInfo(clockInIso, office){
-      if(!clockInIso || !office) return {status:null, minutes:null};
+      var prof=(profileMap[c.employee_id]||{});
+      if(!clockInIso || !office || !isPusatOffice(office) || prof.jenis_pegawai==="operator") return {status:"tepat_waktu", minutes:0};
       var d=new Date(clockInIso);
       var p=jakartaParts(d);
       var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10);
-      var threshold=isPusatOffice(office)?(8*60+30):(8*60);
+      var threshold=8*60+30;
       if(mins<=threshold) return {status:"tepat_waktu", minutes:0};
       return {status:"terlambat", minutes:Math.max(0, mins-threshold)};
     }
