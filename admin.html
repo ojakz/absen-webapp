@@ -208,10 +208,10 @@ function employeeOfficeIdsForEmail(email){
 }
 async function loadEmployeeOffices(){
   employeeOfficeMap={};
-  var res=await sb.from("employee_offices").select("employee_email, office_id");
+  var res=await sb.from("employee_offices").select("email, office_id");
   if(res.error){ console.warn("employee_offices gagal dimuat:", res.error.message); return; }
   (res.data||[]).forEach(function(r){
-    var k=String(r.employee_email||r.email||"").trim().toLowerCase();
+    var k=String(r.email||r.email||"").trim().toLowerCase();
     if(!k) return;
     if(!employeeOfficeMap[k]) employeeOfficeMap[k]=[];
     if(r.office_id) employeeOfficeMap[k].push(r.office_id);
@@ -895,11 +895,12 @@ async function reviewCorrection(id, approve){
     }
     function isPusatOffice(office){ return !!(office && /kantor pusat/i.test(String(office.name||""))); }
     function lateInfo(clockInIso, office){
-      if(!clockInIso || !office) return {status:null, minutes:null};
+      var prof=(profileMap[c.employee_id]||{});
+      if(!clockInIso || !office || !isPusatOffice(office) || prof.jenis_pegawai==="operator") return {status:"tepat_waktu", minutes:0};
       var d=new Date(clockInIso);
       var p=jakartaParts(d);
       var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10);
-      var threshold=isPusatOffice(office)?(8*60+30):(8*60);
+      var threshold=8*60+30;
       if(mins<=threshold) return {status:"tepat_waktu", minutes:0};
       return {status:"terlambat", minutes:Math.max(0, mins-threshold)};
     }
@@ -1023,10 +1024,10 @@ function selectedOfficeIds(containerId){
   return ids;
 }
 async function syncEmployeeOffices(email, officeIds){
-  var del=await sb.from("employee_offices").delete().eq("employee_email", email);
+  var del=await sb.from("employee_offices").delete().eq("email", email);
   if(del.error) return {error:del.error};
   if(!officeIds.length) return {error:null};
-  var rows=officeIds.map(function(id){ return {employee_email:email, office_id:id}; });
+  var rows=officeIds.map(function(id){ return {email:email, office_id:id}; });
   var ins=await sb.from("employee_offices").insert(rows);
   return {error:ins.error||null};
 }

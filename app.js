@@ -52,7 +52,7 @@ async function loadLocations(){
   state.office=(oid&&state.locMap[oid])||null;
   state.myOffices=[];
   if(state.profile && state.profile.email){
-    var eo=await sb.from("employee_offices").select("office_id").eq("employee_email", state.profile.email);
+    var eo=await sb.from("employee_offices").select("office_id").eq("email", state.profile.email);
     if(!eo.error && eo.data && eo.data.length){
       state.myOffices=eo.data;
     }else if(oid){
