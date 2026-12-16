@@ -240,6 +240,32 @@ function isStandalone(){ return window.matchMedia("(display-mode: standalone)").
 function updateInstallButtons(){ var show=!isStandalone(); document.querySelectorAll(".btnInstall").forEach(function(b){ b.classList.toggle("hidden", !show); var lbl=b.querySelector(".btn-label"); if(lbl) lbl.textContent=/Android/i.test(navigator.userAgent)?"Download / Install":"Install"; }); }
 window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredPrompt=e; updateInstallButtons(); });
 window.addEventListener("appinstalled", function(){ deferredPrompt=null; updateInstallButtons(); });
+function showInstallChoice(){
+  var old=document.getElementById("installChoiceModal"); if(old) old.remove();
+  var isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var back=document.createElement("div"); back.id="installChoiceModal"; back.className="modal-back open";
+  back.innerHTML='<div class="modal"><div class="flex" style="justify-content:space-between"><h2>Install Presensi</h2><button class="btn btn-ghost" type="button" data-close style="padding:8px 12px">Tutup</button></div>'
+    + (isIOS
+      ? '<p class="small mt">Di iPhone, install lewat Safari:</p><p class="mt">1. Buka situs ini di <b>Safari</b><br>2. Ketuk tombol <b>Share</b><br>3. Pilih <b>Tambah ke Layar Utama</b></p>'
+      : '<button class="btn btn-primary btn-block mt" type="button" data-apk>Download APK</button><p class="tiny" style="text-align:center;margin:6px 0">Disarankan untuk Android</p>'
+        +'<button class="btn btn-ghost btn-block" type="button" data-pwa>Install PWA lewat Chrome</button>')
+    + '</div>';
+  document.body.appendChild(back);
+  back.querySelector("[data-close]").addEventListener("click",function(){back.remove();});
+  back.addEventListener("click",function(e){ if(e.target===back) back.remove(); });
+  var apkBtn=back.querySelector("[data-apk]");
+  if(apkBtn) apkBtn.addEventListener("click",function(){ back.remove(); location.href="/presensi.apk"; toast("Mengunduh APK Presensi. Setelah selesai, buka file-nya dan izinkan install.",8000); });
+  var pwaBtn=back.querySelector("[data-pwa]");
+  if(pwaBtn) pwaBtn.addEventListener("click",async function(){
+    back.remove();
+    if(deferredPrompt){ deferredPrompt.prompt(); try{ var c=await deferredPrompt.userChoice; if(c&&c.outcome==="accepted") toast("Aplikasi sedang diinstal."); }catch(e){} deferredPrompt=null; updateInstallButtons(); return; }
+    toast("Chrome belum menawarkan install PWA di HP ini. Pakai Download APK saja, atau menu \u22EE Chrome \u2192 \"Tambahkan ke layar utama\".",8000);
+  });
+}
+async function installApp(){ showInstallChoice(); }
+document.querySelectorAll(".btnInstall").forEach(function(b){ b.classList.toggle("hidden", !show); var lbl=b.querySelector(".btn-label"); if(lbl) lbl.textContent=/Android/i.test(navigator.userAgent)?"Download / Install":"Install"; }); }
+window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredPrompt=e; updateInstallButtons(); });
+window.addEventListener("appinstalled", function(){ deferredPrompt=null; updateInstallButtons(); });
 async function installApp(){
   var isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
   var isAndroid=/Android/i.test(navigator.userAgent);
