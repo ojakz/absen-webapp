@@ -237,10 +237,11 @@ async function renderSelfieDetail(containerId, row){
 /* ---- Install PWA ---- */
 var deferredPrompt=null;
 function isStandalone(){ return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone===true; }
-function updateInstallButtons(){ var show=!isStandalone(); document.querySelectorAll(".btnInstall").forEach(function(b){ b.classList.toggle("hidden", !show); var lbl=b.querySelector(".btn-label"); if(lbl) lbl.textContent=deferredPrompt?"Install":"Cara install"; }); }
+function updateInstallButtons(){ var show=!isStandalone(); document.querySelectorAll(".btnInstall").forEach(function(b){ b.classList.toggle("hidden", !show); var lbl=b.querySelector(".btn-label"); if(lbl) lbl.textContent="Download APK"; }); }
 window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredPrompt=e; updateInstallButtons(); });
 window.addEventListener("appinstalled", function(){ deferredPrompt=null; updateInstallButtons(); });
 async function installApp(){
+  if(/Android/i.test(navigator.userAgent) && !deferredPrompt){ location.href="/presensi.apk"; toast("Mengunduh APK Presensi. Setelah selesai, buka file-nya dan izinkan install.",8000); return; }
   if(deferredPrompt){ deferredPrompt.prompt(); try{ var c=await deferredPrompt.userChoice; if(c&&c.outcome==="accepted") toast("Aplikasi sedang diinstal."); }catch(e){} deferredPrompt=null; updateInstallButtons(); return; }
   toast("Chrome belum menawarkan install langsung. Ketuk menu ⋮ di kanan atas Chrome, lalu pilih \"Install aplikasi\" atau \"Tambahkan ke layar utama\". Di iPhone buka lewat Safari: Share → \"Tambah ke Layar Utama\".", 8000);
 }
