@@ -112,7 +112,7 @@ function locBadge(distM, officeId){ if(distM==null) return ""; if(!officeId) ret
 function $(id){ return document.getElementById(id); }
 function bind(id, type, fn){ var el=$(id); if(el) el.addEventListener(type, fn); }
 function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
-function toast(msg){ var t=$("toast"); if(!t) return; t.textContent=msg; t.classList.add("show"); setTimeout(function(){t.classList.remove("show");},4200); }
+function toast(msg,ms){ var t=$("toast"); if(!t) return; t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove("show");},ms||4200); }
 (function initPageLoading(){
   var overlay=document.createElement("div");
   overlay.id="pageLoading";
@@ -237,12 +237,12 @@ async function renderSelfieDetail(containerId, row){
 /* ---- Install PWA ---- */
 var deferredPrompt=null;
 function isStandalone(){ return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone===true; }
-function updateInstallButtons(){ var show=!isStandalone(); document.querySelectorAll(".btnInstall").forEach(function(b){ b.classList.toggle("hidden", !show); }); }
-window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredPrompt=e; });
+function updateInstallButtons(){ var show=!isStandalone(); document.querySelectorAll(".btnInstall").forEach(function(b){ b.classList.toggle("hidden", !show); var lbl=b.querySelector(".btn-label"); if(lbl) lbl.textContent=deferredPrompt?"Install":"Cara install"; }); }
+window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredPrompt=e; updateInstallButtons(); });
 window.addEventListener("appinstalled", function(){ deferredPrompt=null; updateInstallButtons(); });
 async function installApp(){
   if(deferredPrompt){ deferredPrompt.prompt(); try{ var c=await deferredPrompt.userChoice; if(c&&c.outcome==="accepted") toast("Aplikasi sedang diinstal."); }catch(e){} deferredPrompt=null; updateInstallButtons(); return; }
-  toast("Install lewat menu browser: di Chrome HP ketuk ⋮ lalu \"Install aplikasi\". Di iPhone: Share → \"Tambah ke Layar Utama\".");
+  toast("Chrome belum menawarkan install langsung. Ketuk menu ⋮ di kanan atas Chrome, lalu pilih \"Install aplikasi\" atau \"Tambahkan ke layar utama\". Di iPhone buka lewat Safari: Share → \"Tambah ke Layar Utama\".", 8000);
 }
 document.querySelectorAll(".btnInstall").forEach(function(b){ b.addEventListener("click", installApp); });
 updateInstallButtons();
