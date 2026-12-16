@@ -67,6 +67,9 @@ textarea{resize:vertical;min-height:78px}
 @media(min-width:700px){.modal{border-radius:22px}}
 video, .capture-preview{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:15px;background:#0a141d;display:block}
 .capture-preview{display:none}
+.selfie-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.selfie-grid{grid-template-columns:1fr}}
+.selfie-slot{min-width:0}
 .toast{position:fixed;left:16px;right:16px;bottom:92px;z-index:80;background:var(--ink);color:var(--bg);padding:13px 15px;border-radius:13px;font-size:14px;line-height:1.45;display:none;box-shadow:var(--shadow)}
 @media(min-width:760px){.toast{left:auto;max-width:420px;bottom:24px}}
 .toast.show{display:block}

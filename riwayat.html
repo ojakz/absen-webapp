@@ -46,11 +46,19 @@
         <div id="calLegend" class="cal-legend mt"></div>
       </div>
       <div class="card mt">
-        <h2>Riwayat absen saya</h2><p class="small">Ini riwayat absenmu.</p>
+        <h2>Riwayat absen saya</h2><p class="small">Ini riwayat absenmu. Klik salah satu hari untuk melihat foto selfie.</p>
         <div id="historyList" class="list mt"><div class="empty">Memuat riwayat…</div></div>
       </div>
     </div>
   </section>
+</div>
+
+<div class="modal-back" id="historyDetailModal" role="dialog" aria-modal="true" aria-label="Detail selfie absen">
+  <div class="modal">
+    <div class="flex" style="justify-content:space-between"><h2>Detail absen</h2><button class="btn btn-ghost" id="btnCloseHistoryDetail" type="button" style="padding:8px 12px">Tutup</button></div>
+    <div id="historyDetailMeta" class="small mt"></div>
+    <div id="historyDetailPhotos" class="mt"></div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status"></div>
@@ -58,16 +66,34 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script>
+var historyRows=[];
+function openHistoryDetail(id){
+  var row=historyRows.filter(function(r){ return String(r.id)===String(id); })[0];
+  if(!row){ toast("Data riwayat tidak ditemukan."); return; }
+  var brkTxt=breakSummary(row,"belum kembali");
+  $("historyDetailMeta").innerHTML='<b>'+esc(fmtDateID(row.work_date))+'</b><br>Masuk '+esc(jakartaTimeStr(row.clock_in))+' - Pulang '+esc(jakartaTimeStr(row.clock_out))+' - '+esc(fmtHours(row.total_hours))+(brkTxt?'<br>'+esc(brkTxt):'');
+  $("historyDetailPhotos").innerHTML="";
+  $("historyDetailModal").classList.add("open");
+  renderSelfieDetail("historyDetailPhotos", row);
+}
+function closeHistoryDetail(){ $("historyDetailModal").classList.remove("open"); }
+bind("btnCloseHistoryDetail","click", closeHistoryDetail);
+bind("historyDetailModal","click", function(e){ if(e.target===$("historyDetailModal")) closeHistoryDetail(); });
+
 async function loadHistory(){
   var res=await sb.from("attendance").select("*").eq("employee_id", state.user.id).order("work_date",{ascending:false}).limit(31);
   var box=$("historyList");
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat riwayat: '+esc(res.error.message)+'</div>'; return; }
-  if(!res.data.length){ box.innerHTML='<div class="empty">Belum ada riwayat absen.</div>'; return; }
-  box.innerHTML=res.data.map(function(r){
+  historyRows=res.data||[];
+  if(!historyRows.length){ box.innerHTML='<div class="empty">Belum ada riwayat absen.</div>'; return; }
+  box.innerHTML=historyRows.map(function(r){
     var locTxt=(r.clock_in_distance_m!=null?' - Masuk '+r.clock_in_distance_m+' m'+(r.clock_in_accuracy_m!=null?' (+/-'+r.clock_in_accuracy_m+' m)':''):'')+(r.clock_out_distance_m!=null?' - Pulang '+r.clock_out_distance_m+' m'+(r.clock_out_accuracy_m!=null?' (+/-'+r.clock_out_accuracy_m+' m)':''):'')+(r.office_id&&officeNameOf(r.office_id)?' - '+esc(officeNameOf(r.office_id)):'')+(r.clock_in_lat!=null?' - <a href="'+mapsLink(r.clock_in_lat,r.clock_in_lng)+'" target="_blank" rel="noopener">Lihat lokasi</a>':"");
     var brkTxt=breakSummary(r,"belum kembali");
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(fmtDateID(r.work_date))+'</div><div class="small">Masuk '+esc(jakartaTimeStr(r.clock_in))+' - Pulang '+esc(jakartaTimeStr(r.clock_out))+' - Total '+esc(fmtHours(r.total_hours))+locTxt+(r.corrected_via_request?' - <span class="badge badge-accent">Dikoreksi via pengajuan</span>':"")+'</div>'+(brkTxt?'<div class="small">'+esc(brkTxt)+'</div>':'')+'</div><div style="text-align:right;display:grid;gap:6px;justify-items:end">'+inBadge(r)+statusBadge(r,{hideJamKurang:true})+locBadge(r.clock_in_distance_m, r.office_id)+'</div></div>';
+    return '<div class="rowitem history-row" data-history-id="'+esc(r.id)+'" style="cursor:pointer"><div class="rowitem-main"><div style="font-weight:800">'+esc(fmtDateID(r.work_date))+'</div><div class="small">Masuk '+esc(jakartaTimeStr(r.clock_in))+' - Pulang '+esc(jakartaTimeStr(r.clock_out))+' - Total '+esc(fmtHours(r.total_hours))+locTxt+(r.corrected_via_request?' - <span class="badge badge-accent">Dikoreksi via pengajuan</span>':"")+'</div>'+(brkTxt?'<div class="small">'+esc(brkTxt)+'</div>':'')+'<div class="tiny mt">Lihat selfie</div></div><div style="text-align:right;display:grid;gap:6px;justify-items:end">'+inBadge(r)+statusBadge(r,{hideJamKurang:true})+locBadge(r.clock_in_distance_m, r.office_id)+'</div></div>';
   }).join("");
+  box.querySelectorAll("[data-history-id]").forEach(function(el){
+    el.addEventListener("click", function(e){ if(e.target && e.target.closest("a,button,input,select,label")) return; openHistoryDetail(el.dataset.historyId); });
+  });
 }
 
 var CAL_MONTHS=["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];

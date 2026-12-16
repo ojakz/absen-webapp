@@ -201,6 +201,39 @@ function tickClock(){
 }
 setInterval(tickClock,1000);
 
+async function selfieSignedUrl(path){
+  if(!path || !sb) return null;
+  try{
+    var r=await sb.storage.from("selfie").createSignedUrl(path, 300);
+    if(r.error) return null;
+    var d=r.data||{};
+    return d.signedUrl || d.signedURL || d.signed_url || null;
+  }catch(e){ return null; }
+}
+function selfiePhotoItems(row){
+  return [
+    {label:"Masuk", path: row && (row.clock_in_photo_path||row.clock_in_photo||null)},
+    {label:"Istirahat keluar", path: row && (row.istirahat_keluar_photo_path||row.break_out_photo_path||row.break_out_photo||null)},
+    {label:"Istirahat masuk", path: row && (row.istirahat_masuk_photo_path||row.break_in_photo_path||row.break_in_photo||null)},
+    {label:"Pulang", path: row && (row.clock_out_photo_path||row.clock_out_photo||null)}
+  ];
+}
+async function renderSelfieDetail(containerId, row){
+  var box=$(containerId); if(!box) return;
+  var items=selfiePhotoItems(row);
+  box.innerHTML='<div class="small">Memuat foto...</div>';
+  var html="";
+  for(var i=0;i<items.length;i++){
+    var it=items[i];
+    var url=it.path ? await selfieSignedUrl(it.path) : null;
+    html+='<div class="selfie-slot"><div class="small" style="font-weight:700;margin-bottom:6px">'+esc(it.label)+'</div>';
+    if(url) html+='<a href="'+esc(url)+'" target="_blank" rel="noopener"><img src="'+esc(url)+'" alt="Selfie '+esc(it.label)+'" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;border:1px solid var(--line);background:var(--surface2)"></a>';
+    else html+='<div class="empty" style="padding:18px">Tidak ada foto</div>';
+    html+='</div>';
+  }
+  box.innerHTML='<div class="selfie-grid">'+html+'</div>';
+}
+
 /* ---- Install PWA ---- */
 var deferredPrompt=null;
 function isStandalone(){ return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone===true; }
