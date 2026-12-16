@@ -166,8 +166,9 @@ function breakMinutes(keluar, masuk){ if(!keluar||!masuk) return 0; return Math.
 function breakSummary(row, openText){ if(!row||!row.istirahat_keluar) return ""; var txt="Istirahat "+jakartaTimeStr(row.istirahat_keluar)+"–"; if(row.istirahat_masuk) txt+=jakartaTimeStr(row.istirahat_masuk)+" ("+breakMinutes(row.istirahat_keluar,row.istirahat_masuk)+" mnt)"; else txt+=" ("+(openText||"sedang istirahat")+")"; return txt; }
 function breakRange(row){ if(!row||!row.istirahat_keluar) return "—"; return jakartaTimeStr(row.istirahat_keluar)+"–"+(row.istirahat_masuk?jakartaTimeStr(row.istirahat_masuk):"…"); }
 function clockInStatusForNow(){ if(TEMP_FULL_FLEX) return "tepat_waktu"; var p=jakartaParts(); var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10); return mins<=9*60 ? "tepat_waktu" : "terlambat"; }
-function leaveLabel(t){ return t==="izin"?"Izin":t==="sakit"?"Sakit":t==="istirahat"?"Istirahat":(t||""); }
-function displayDayStatus(row){ if(!row) return ""; if(row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat") return row.day_status; if(!row.clock_out && row.work_date && row.work_date<jakartaDateStr()) return "tidak_absen_pulang"; return row.day_status||""; }
+function leaveLabel(t){ return t==="izin"?"Izin":t==="sakit"?"Sakit":t==="istirahat"?"Istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":(t||""); }
+function displayDayStatus(row){ if(!row) return ""; if(row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat"||row.day_status==="dinas"||row.day_status==="operasional") return row.day_status; if(!row.clock_out && row.work_date && row.work_date<jakartaDateStr()) return "tidak_absen_pulang"; return row.day_status||""; }
+function correctionTypeLabel(t){ return t==="lupa_pulang"?"Lupa pulang":t==="lupa_masuk"?"Lupa masuk":t==="salah_jam"?"Salah jam":t==="lupa_istirahat"?"Lupa istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":"Koreksi"; }
 function lateMinutesOf(row){
   var v=row && row.late_minutes;
   var n=Number(v);
@@ -188,6 +189,8 @@ function statusBadge(row, opts){
   if(ds==="izin") return '<span class="badge badge-accent">Izin</span>';
   if(ds==="sakit") return '<span class="badge badge-warn">Sakit</span>';
   if(ds==="istirahat") return '<span class="badge badge-soft">Istirahat</span>';
+  if(ds==="dinas") return '<span class="badge badge-accent">Dinas</span>';
+  if(ds==="operasional") return '<span class="badge badge-ok">Operasional</span>';
   return '<span class="badge badge-warn">Belum pulang</span>';
 }
 function inBadge(row){ if(!row||!row.clock_in) return ""; return row.clock_in_status==="terlambat" ? '<span class="badge badge-danger">'+esc(lateLabel(row))+'</span>' : '<span class="badge badge-ok">Tepat waktu</span>'; }

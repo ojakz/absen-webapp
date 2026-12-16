@@ -92,6 +92,8 @@ details{border:1px solid var(--line);border-radius:14px;padding:13px 14px;backgr
 .cal-day.cal-izin{background:var(--purple-soft);color:var(--purple)}
 .cal-day.cal-sakit{background:var(--orange-soft);color:var(--orange)}
 .cal-day.cal-teal{background:var(--teal-soft);color:var(--teal)}
+.cal-day.cal-dinas{background:#e0e7ff;color:#4338ca}
+.cal-day.cal-operasional{background:#cffafe;color:#0e7490}
 .cal-day.cal-bolong{background:var(--pink-soft);color:var(--pink)}
 .cal-dot{position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.9}
 .cal-dot.cal-bolong{color:var(--pink)}
@@ -100,7 +102,7 @@ details{border:1px solid var(--line);border-radius:14px;padding:13px 14px;backgr
 .cal-legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted)}
 .cal-legend-item{display:inline-flex;align-items:center;gap:6px}
 .cal-swatch{width:11px;height:11px;border-radius:4px;display:inline-block;border:1px solid var(--line)}
-.cal-swatch.s-blue{background:var(--accent-soft)} .cal-swatch.s-amber{background:var(--warn-soft)} .cal-swatch.s-purple{background:var(--purple-soft)} .cal-swatch.s-orange{background:var(--orange-soft)} .cal-swatch.s-teal{background:var(--teal-soft)} .cal-swatch.s-pink{background:var(--pink-soft)}
+.cal-swatch.s-blue{background:var(--accent-soft)} .cal-swatch.s-amber{background:var(--warn-soft)} .cal-swatch.s-purple{background:var(--purple-soft)} .cal-swatch.s-orange{background:var(--orange-soft)} .cal-swatch.s-teal{background:var(--teal-soft)} .cal-swatch.s-indigo{background:#e0e7ff} .cal-swatch.s-cyan{background:#cffafe} .cal-swatch.s-pink{background:var(--pink-soft)}
 @media(max-width:380px){.cal-grid{gap:4px}.cal-day{border-radius:8px;font-size:12px}}
 .flex{display:flex;gap:10px;flex-wrap:wrap;align-items:center} .mt{margin-top:14px} .mb{margin-bottom:14px}
 .progress-note{border-left:4px solid var(--accent);padding:10px 12px;background:var(--surface2);border-radius:0 12px 12px 0;font-size:14px;line-height:1.55}

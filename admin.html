@@ -38,7 +38,7 @@
       <aside id="adminSidebar" class="admin-sidebar" aria-label="Menu admin">
         <div class="admin-sidebar-title">Menu admin</div>
         <button class="admin-section-btn active" type="button" data-section="recap">Rekap Laporan Absen</button>
-        <button class="admin-section-btn" type="button" data-section="corrections">Perbaikan Absen</button>
+        <button class="admin-section-btn" type="button" data-section="corrections">Pengajuan Absen</button>
         <button class="admin-section-btn" type="button" data-section="leaves">Perizinan</button>
         <button class="admin-section-btn" type="button" data-section="biodata">List Biodata Karyawan</button>
         <button class="admin-section-btn" type="button" data-section="holidays">Kalender Libur</button>
@@ -53,7 +53,7 @@
             <form id="formFilter" class="flex mt" style="align-items:end">
               <div style="flex:1;min-width:150px"><label for="fFrom">Dari tanggal</label><input id="fFrom" type="date"></div>
               <div style="flex:1;min-width:150px"><label for="fTo">Sampai tanggal</label><input id="fTo" type="date"></div>
-              <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option></select></div>
+              <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option><option value="dinas">Dinas</option><option value="operasional">Operasional</option></select></div>
               <button class="btn btn-primary" type="submit">Terapkan</button>
               <button class="btn btn-ghost" type="button" id="btnCsv">Export CSV</button>
             <button class="btn btn-ghost" type="button" id="btnXlsx">Ekspor XLSX</button>
@@ -63,7 +63,7 @@
         </section>
         <section class="admin-section hidden" data-section="corrections">
           <div class="card">
-            <h2>Pengajuan koreksi — pending</h2><p class="small">Setujui untuk memperbarui hari itu dan menandainya sudah dikoreksi.</p>
+            <h2>Pengajuan absen — pending</h2><p class="small">Setujui untuk menerapkan koreksi (lupa masuk/pulang, salah jam, lupa istirahat, dinas, operasional). Record ditandai <b>Dikoreksi via pengajuan</b>.</p>
             <div id="adminCorrections" class="list mt"><div class="empty">Memuat...</div></div>
           </div>
         </section>
@@ -360,6 +360,8 @@ function statusLabelXlsx(row){
   if(ds==="izin") return "Izin";
   if(ds==="sakit") return "Sakit";
   if(ds==="istirahat") return "Istirahat";
+  if(ds==="dinas") return "Dinas";
+  if(ds==="operasional") return "Operasional";
   return "Belum pulang";
 }
 function statusFillKey(row){
@@ -367,6 +369,8 @@ function statusFillKey(row){
   if(ds==="izin") return "izin";
   if(ds==="sakit") return "sakit";
   if(ds==="istirahat") return "istirahat";
+  if(ds==="dinas") return "dinas";
+  if(ds==="operasional") return "operasional";
   if(ds==="tidak_absen_pulang") return "warn";
   if(ds==="belum_pulang") return "warn";
   if(row && row.clock_in_status==="terlambat") return "warn";
@@ -531,7 +535,9 @@ async function exportDailyXlsx(range, rows){
     warn:{argb:"FFFEF3C7"},
     izin:{argb:"FFEDE9FE"},
     sakit:{argb:"FFFFEDD5"},
-    istirahat:{argb:"FFCCFBF1"}
+    istirahat:{argb:"FFCCFBF1"},
+    dinas:{argb:"FFE0E7FF"},
+    operasional:{argb:"FFCFFAFE"}
   };
 
   rows.forEach(function(r){
@@ -618,6 +624,8 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
     izin:{argb:"FFEDE9FE"},
     sakit:{argb:"FFFFEDD5"},
     istirahat:{argb:"FFCCFBF1"},
+    dinas:{argb:"FFE0E7FF"},
+    operasional:{argb:"FFCFFAFE"},
     libur:{argb:"FFFEE2E2"},
     bolong:{argb:"FFFCE7F3"}
   };
@@ -662,7 +670,7 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
 
     var profile=byEmail[String(emp.email||"").trim().toLowerCase()] || null;
     var attMap=(profile && byEmpId[profile.id]) ? byEmpId[profile.id] : {};
-    var summary={hadir:0, telat:0, izin:0, sakit:0, istirahat:0, bolong:0, libur:0};
+    var summary={hadir:0, telat:0, izin:0, sakit:0, istirahat:0, dinas:0, operasional:0, bolong:0, libur:0};
 
     dates.forEach(function(dateStr){
       var holidayName=holidays[dateStr] || "";
@@ -694,6 +702,8 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
         if(ds==="izin") summary.izin++;
         if(ds==="sakit") summary.sakit++;
         if(ds==="istirahat") summary.istirahat++;
+        if(ds==="dinas") summary.dinas++;
+        if(ds==="operasional") summary.operasional++;
         if(rec.clock_in_status==="terlambat") summary.telat++;
       } else {
         status="Bolong";
@@ -736,6 +746,8 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
       ["Izin", summary.izin],
       ["Sakit", summary.sakit],
       ["Istirahat", summary.istirahat],
+      ["Dinas", summary.dinas],
+      ["Operasional", summary.operasional],
       ["Bolong", summary.bolong],
       ["Libur", summary.libur]
     ];
@@ -828,13 +840,23 @@ bind("xlsxMode","change", syncXlsxModalFields);
 bind("xlsxReport","change", syncXlsxModalFields);
 bind("btnDoXlsx","click", exportRecapXlsx);
 
+function corrTypeLabel(t){ return t==="lupa_pulang"?"Lupa pulang":t==="lupa_masuk"?"Lupa masuk":t==="salah_jam"?"Salah jam":t==="lupa_istirahat"?"Lupa istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":"Koreksi"; }
+function corrDetail(c){
+  var parts=[];
+  if(c.proposed_clock_in) parts.push("Masuk "+jakartaTimeStr(c.proposed_clock_in));
+  if(c.actual_clock_out) parts.push("Pulang "+jakartaTimeStr(c.actual_clock_out));
+  if(c.proposed_break_out||c.proposed_break_in) parts.push("Istirahat "+jakartaTimeStr(c.proposed_break_out)+"-"+(c.proposed_break_in?jakartaTimeStr(c.proposed_break_in):"?"));
+  if(!parts.length && (c.jenis_koreksi==="dinas"||c.jenis_koreksi==="operasional")) parts.push("Tanpa perubahan jam");
+  return parts.join(" | ");
+}
 async function loadAdminCorrections(){
   var box=$("adminCorrections");
   var res=await sb.from("correction_requests").select("*").eq("status","pending").order("created_at",{ascending:true});
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat: '+esc(res.error.message)+'</div>'; return; }
   if(!res.data.length){ box.innerHTML='<div class="empty">Tidak ada pengajuan pending.</div>'; return; }
   box.innerHTML=res.data.map(function(c){ var p=profileMap[c.employee_id]||{};
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||c.employee_id)+'</div><div class="small">'+esc(fmtDateID(c.work_date))+' · pulang sebenarnya '+esc(jakartaTimeStr(c.actual_clock_out))+'<br>'+esc(c.reason)+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-approve="'+esc(c.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-reject="'+esc(c.id)+'" style="padding:9px 12px">Tolak</button></div></div>';
+    var detail=corrDetail(c);
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||c.employee_id)+'</div><div class="small">'+esc(fmtDateID(c.work_date))+' - '+esc(corrTypeLabel(c.jenis_koreksi||"lupa_pulang"))+(detail?'<br>Usulan: '+esc(detail):'')+'<br>'+esc(c.reason||"")+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-approve="'+esc(c.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-reject="'+esc(c.id)+'" style="padding:9px 12px">Tolak</button></div></div>';
   }).join("");
   box.querySelectorAll("[data-approve]").forEach(function(b){ b.addEventListener("click", function(){ reviewCorrection(b.dataset.approve,true); }); });
   box.querySelectorAll("[data-reject]").forEach(function(b){ b.addEventListener("click", function(){ reviewCorrection(b.dataset.reject,false); }); });
@@ -843,16 +865,101 @@ async function reviewCorrection(id, approve){
   var cRes=await sb.from("correction_requests").select("*").eq("id", id).single();
   if(cRes.error){ toast("Gagal membaca pengajuan: "+cRes.error.message); return; }
   var c=cRes.data; var nowIso=new Date().toISOString();
+  var jenis=c.jenis_koreksi||"lupa_pulang";
   if(approve){
-    var attRes=await sb.from("attendance").select("*").eq("id", c.attendance_id).single();
-    if(attRes.error||!attRes.data||!attRes.data.clock_in){ toast("Record absen terkait tidak ditemukan / belum ada jam masuk."); return; }
-    var total=Math.round(((new Date(c.actual_clock_out)-new Date(attRes.data.clock_in))/3600000)*100)/100;
-    var upd=await sb.from("attendance").update({ clock_out:c.actual_clock_out, total_hours:total, day_status: total>=8?"lengkap":"jam_kurang", corrected_via_request:true }).eq("id", c.attendance_id);
-    if(upd.error){ toast("Gagal memperbarui absen: "+upd.error.message); return; }
+    var row=null;
+    if(c.attendance_id){
+      var attRes=await sb.from("attendance").select("*").eq("id", c.attendance_id).maybeSingle();
+      if(attRes.error){ toast("Gagal membaca absen: "+attRes.error.message); return; }
+      row=attRes.data||null;
+    }
+    if(!row){
+      var att2=await sb.from("attendance").select("*").eq("employee_id", c.employee_id).eq("work_date", c.work_date).maybeSingle();
+      if(att2.error){ toast("Gagal membaca absen: "+att2.error.message); return; }
+      row=att2.data||null;
+    }
+
+    function calcTotal(inIso,outIso,breakOut,breakIn){
+      if(!inIso||!outIso) return null;
+      var ms=new Date(outIso)-new Date(inIso);
+      if(breakOut && breakIn){ ms -= Math.max(0, new Date(breakIn)-new Date(breakOut)); }
+      return Math.round((ms/3600000)*100)/100;
+    }
+    function dayStatusFromTotal(total){ return (total!=null && total>=8)?"lengkap":"jam_kurang"; }
+    function officeForEmployee(employeeId){
+      var prof=profileMap[employeeId]||{};
+      var o=(prof.office_id && state.locMap && state.locMap[prof.office_id]) ? state.locMap[prof.office_id] : null;
+      if(o) return o;
+      if(state.locations && state.locations.length===1) return state.locations[0];
+      return null;
+    }
+    function isPusatOffice(office){ return !!(office && /kantor pusat/i.test(String(office.name||""))); }
+    function lateInfo(clockInIso, office){
+      if(!clockInIso || !office) return {status:null, minutes:null};
+      var d=new Date(clockInIso);
+      var p=jakartaParts(d);
+      var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10);
+      var threshold=isPusatOffice(office)?(8*60+30):(8*60);
+      if(mins<=threshold) return {status:"tepat_waktu", minutes:0};
+      return {status:"terlambat", minutes:Math.max(0, mins-threshold)};
+    }
+
+    if(jenis==="dinas" || jenis==="operasional"){
+      var ds=jenis;
+      if(row){
+        var upD=await sb.from("attendance").update({ day_status:ds, corrected_via_request:true, clock_in:row.clock_in||null, clock_out:row.clock_out||null }).eq("id", row.id);
+        if(upD.error){ toast("Gagal memperbarui absen: "+upD.error.message); return; }
+      } else {
+        var inD=await sb.from("attendance").insert({ employee_id:c.employee_id, work_date:c.work_date, day_status:ds, corrected_via_request:true, clock_in:null, clock_out:null, total_hours:null, clock_in_status:null });
+        if(inD.error){ toast("Gagal membuat record absen: "+inD.error.message); return; }
+      }
+    } else if(jenis==="lupa_pulang" || jenis==="salah_jam"){
+      if(!row || !row.clock_in){ toast("Record absen masuk tidak ditemukan."); return; }
+      var inIso = (jenis==="salah_jam" && c.proposed_clock_in) ? c.proposed_clock_in : row.clock_in;
+      var outIso = c.actual_clock_out || row.clock_out;
+      if(!outIso){ toast("Jam pulang usulan tidak ada."); return; }
+      var total=calcTotal(inIso,outIso,row.istirahat_keluar,row.istirahat_masuk);
+      var patchUpd={ clock_out:outIso, total_hours:total, day_status:dayStatusFromTotal(total), corrected_via_request:true };
+      if(jenis==="salah_jam" && c.proposed_clock_in){
+        patchUpd.clock_in=inIso;
+        var li1=lateInfo(inIso, officeForEmployee(c.employee_id));
+        patchUpd.clock_in_status=li1.status;
+        patchUpd.late_minutes=li1.minutes;
+      }
+      var upd=await sb.from("attendance").update(patchUpd).eq("id", row.id);
+      if(upd.error){ toast("Gagal memperbarui absen: "+upd.error.message); return; }
+    } else if(jenis==="lupa_masuk"){
+      var inIso2 = c.proposed_clock_in;
+      if(!inIso2){ toast("Jam masuk usulan tidak ada."); return; }
+      var li2=lateInfo(inIso2, officeForEmployee(c.employee_id));
+      if(row){
+        var outIso2 = c.actual_clock_out || row.clock_out;
+        var total2=calcTotal(inIso2,outIso2,row.istirahat_keluar,row.istirahat_masuk);
+        var patch={ clock_in:inIso2, corrected_via_request:true, clock_in_status:li2.status, late_minutes:li2.minutes };
+        if(outIso2){ patch.clock_out=outIso2; patch.total_hours=total2; patch.day_status=dayStatusFromTotal(total2); }
+        var up2=await sb.from("attendance").update(patch).eq("id", row.id);
+        if(up2.error){ toast("Gagal memperbarui absen: "+up2.error.message); return; }
+      } else {
+        var outIso3 = c.actual_clock_out || null;
+        var total3=calcTotal(inIso2,outIso3,null,null);
+        var insA=await sb.from("attendance").insert({ employee_id:c.employee_id, work_date:c.work_date, clock_in:inIso2, clock_out:outIso3, total_hours:total3, day_status: outIso3?dayStatusFromTotal(total3):"belum_pulang", corrected_via_request:true, clock_in_status:li2.status, late_minutes:li2.minutes });
+        if(insA.error){ toast("Gagal membuat record absen: "+insA.error.message); return; }
+      }
+    } else if(jenis==="lupa_istirahat"){
+      if(!row || !row.clock_in){ toast("Record absen tidak ditemukan."); return; }
+      if(!c.proposed_break_out || !c.proposed_break_in){ toast("Jam istirahat usulan tidak lengkap."); return; }
+      var total4 = (row.clock_out ? calcTotal(row.clock_in, row.clock_out, c.proposed_break_out, c.proposed_break_in) : row.total_hours);
+      var patch4={ istirahat_keluar:c.proposed_break_out, istirahat_masuk:c.proposed_break_in, corrected_via_request:true };
+      if(row.clock_out){ patch4.total_hours=total4; patch4.day_status=dayStatusFromTotal(total4); }
+      var up4=await sb.from("attendance").update(patch4).eq("id", row.id);
+      if(up4.error){ toast("Gagal memperbarui absen: "+up4.error.message); return; }
+    } else {
+      toast("Jenis pengajuan tidak dikenal."); return;
+    }
   }
   var rev=await sb.from("correction_requests").update({ status: approve?"approved":"rejected", reviewed_by:state.user.id, reviewed_at:nowIso }).eq("id", id);
   if(rev.error){ toast("Gagal menyimpan keputusan: "+rev.error.message); return; }
-  toast(approve?"Pengajuan disetujui. Record diperbarui & ditandai dikoreksi via pengajuan.":"Pengajuan ditolak. Record tetap tidak lengkap.");
+  toast(approve?"Pengajuan disetujui. Record diperbarui & ditandai dikoreksi via pengajuan.":"Pengajuan ditolak.");
   await Promise.all([loadAdminCorrections(), loadAdminLeaves(), loadAdminRecap()]);
 }
 async function loadAdminLeaves(){

@@ -81,6 +81,8 @@ function calStatusInfo(row){
   if(dds==="izin") return {cls:"cal-izin",label:"Izin"};
   if(dds==="sakit") return {cls:"cal-sakit",label:"Sakit"};
   if(dds==="istirahat") return {cls:"cal-teal",label:"Istirahat"};
+  if(dds==="dinas") return {cls:"cal-dinas",label:"Dinas"};
+  if(dds==="operasional") return {cls:"cal-operasional",label:"Operasional"};
   if(dds==="tidak_absen_pulang") return {cls:"cal-amber",label:"Belum absen pulang"};
   if(row.day_status==="jam_kurang") return {cls:"cal-blue",label:"Lengkap"};
   if(row.clock_in_status==="terlambat") return {cls:"cal-amber",label:(typeof lateMinutesOf==='function'&&lateMinutesOf(row)>0?('Terlambat '+lateMinutesOf(row)+' mnt'):'Telat')};
@@ -124,7 +126,7 @@ function renderCalendar(y,m,holRows,holMap,attMap,hErr){
       return '<div class="cal-holiday"><span>'+dd+' '+CAL_MONTHS_SHORT[mm-1]+'</span><span>— '+esc(h.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+' '+esc(h.name||"")+'</span></div>';
     }).join("");
   }
-  var legend=[["s-blue","Lengkap"],["s-amber","Telat / jam kurang / bolong"],["s-purple","Izin"],["s-orange","Sakit"],["s-teal","Istirahat"],["s-pink","Bolong (tidak absen)"]];
+  var legend=[["s-blue","Lengkap"],["s-amber","Telat / bolong"],["s-purple","Izin"],["s-orange","Sakit"],["s-teal","Istirahat"],["s-indigo","Dinas"],["s-cyan","Operasional"],["s-pink","Bolong (tidak absen)"]];
   $("calLegend").innerHTML=legend.map(function(x){ return '<span class="cal-legend-item"><span class="cal-swatch '+x[0]+'"></span>'+x[1]+'</span>'; }).join("");
 }
 async function loadCalendar(){

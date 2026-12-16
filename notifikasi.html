@@ -40,22 +40,35 @@
         <div id="notifList" class="list mt"><div class="empty">Memuat notifikasi…</div></div>
       </div>
       <div class="card mt">
-        <h2>Ajukan koreksi lupa pulang</h2>
-        <p class="small">Isi tanggal yang lupa, jam pulang sebenarnya, dan alasan singkat. Tidak perlu foto lagi untuk hari yang sudah lewat.</p>
+        <h2>Ajukan Absen</h2>
+        <p class="small">Ajukan koreksi absensi (lupa masuk/pulang, salah jam, lupa istirahat, dinas, operasional). Hanya untuk tanggal lampau (maks 7 hari ke belakang). Keterangan wajib.</p>
         <form id="formCorrection" class="mt">
           <div class="grid" style="grid-template-columns:1fr 1fr">
-            <div class="field"><label for="corrDate">Tanggal yang lupa</label><input id="corrDate" type="date" required></div>
-            <div class="field"><label for="corrTime">Jam pulang sebenarnya</label><input id="corrTime" type="time" required></div>
+            <div class="field"><label for="corrType">Jenis pengajuan</label><select id="corrType" required>
+              <option value="lupa_pulang">Lupa pulang</option>
+              <option value="lupa_masuk">Lupa masuk</option>
+              <option value="salah_jam">Salah jam</option>
+              <option value="lupa_istirahat">Lupa istirahat</option>
+              <option value="dinas">Dinas</option>
+              <option value="operasional">Operasional</option>
+            </select></div>
+            <div class="field"><label for="corrDate">Tanggal</label><input id="corrDate" type="date" required></div>
           </div>
-          <div class="field"><label for="corrReason">Alasan singkat</label><textarea id="corrReason" required placeholder="Contoh: lupa tap pulang, langsung perjalanan pulang"></textarea></div>
-          <button class="btn btn-primary btn-block" type="submit">Kirim pengajuan ke admin</button>
+          <div class="grid" style="grid-template-columns:1fr 1fr">
+            <div class="field hidden" id="corrInWrap"><label for="corrInTime">Jam masuk usulan</label><input id="corrInTime" type="time"></div>
+            <div class="field hidden" id="corrOutWrap"><label for="corrOutTime">Jam pulang usulan</label><input id="corrOutTime" type="time"></div>
+            <div class="field hidden" id="corrBreakOutWrap"><label for="corrBreakOut">Istirahat keluar usulan</label><input id="corrBreakOut" type="time"></div>
+            <div class="field hidden" id="corrBreakInWrap"><label for="corrBreakIn">Istirahat masuk usulan</label><input id="corrBreakIn" type="time"></div>
+          </div>
+          <div class="field"><label for="corrReason">Keterangan (wajib)</label><textarea id="corrReason" required placeholder="Jelaskan alasan pengajuan"></textarea></div>
+          <button class="btn btn-primary btn-block" type="submit">Ajukan Absen</button>
           <div id="corrMsg" class="mt"></div>
         </form>
       </div>
       <div class="card mt">
-        <h2>Koreksi absen saya</h2>
-        <p class="small">Untuk hari yang lupa absen pulang. Pengajuan yang masih pending <b>tidak memblokir</b> absen hari berikutnya.</p>
-        <div id="myCorrections" class="list mt"><div class="empty">Memuat…</div></div>
+        <h2>Pengajuan absen saya</h2>
+        <p class="small">Riwayat pengajuan absen/koreksi kamu. Pengajuan pending <b>tidak memblokir</b> absen hari berikutnya.</p>
+        <div id="myCorrections" class="list mt"><div class="empty">Memuat...</div></div>
       </div>
     </div>
   </section>
@@ -80,36 +93,111 @@ async function renderNotificationsPage(list, err){
   await renderMyCorrections();
 }
 
+function corrTypeLabel(t){ return t==="lupa_pulang"?"Lupa pulang":t==="lupa_masuk"?"Lupa masuk":t==="salah_jam"?"Salah jam":t==="lupa_istirahat"?"Lupa istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":"Koreksi"; }
+function corrDetail(c){
+  var parts=[];
+  if(c.proposed_clock_in) parts.push("Masuk "+jakartaTimeStr(c.proposed_clock_in));
+  if(c.actual_clock_out) parts.push("Pulang "+jakartaTimeStr(c.actual_clock_out));
+  if(c.proposed_break_out||c.proposed_break_in) parts.push("Istirahat "+jakartaTimeStr(c.proposed_break_out)+"-"+(c.proposed_break_in?jakartaTimeStr(c.proposed_break_in):"?"));
+  if(!parts.length && (c.jenis_koreksi==="dinas"||c.jenis_koreksi==="operasional")) parts.push("Tanpa perubahan jam");
+  return parts.join(" | ");
+}
 async function renderMyCorrections(){
-  var res=await sb.from("correction_requests").select("*").eq("employee_id", state.user.id).order("created_at",{ascending:false}).limit(10);
+  var res=await sb.from("correction_requests").select("*").eq("employee_id", state.user.id).order("created_at",{ascending:false}).limit(20);
   state.corrections=res.data||[];
   var box=$("myCorrections");
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat pengajuan: '+esc(res.error.message)+'</div>'; return; }
-  if(!state.corrections.length){ box.innerHTML='<div class="empty">Belum ada pengajuan koreksi.</div>'; return; }
+  if(!state.corrections.length){ box.innerHTML='<div class="empty">Belum ada pengajuan.</div>'; return; }
   box.innerHTML=state.corrections.map(function(c){
     var b=c.status==="approved"?'<span class="badge badge-ok">Disetujui</span>':c.status==="rejected"?'<span class="badge badge-danger">Ditolak</span>':'<span class="badge badge-warn">Pending</span>';
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(fmtDateID(c.work_date))+' · pulang '+esc(jakartaTimeStr(c.actual_clock_out))+'</div><div class="small">'+esc(c.reason)+'</div></div>'+b+'</div>';
+    var detail=corrDetail(c);
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(fmtDateID(c.work_date))+' - '+esc(corrTypeLabel(c.jenis_koreksi||"lupa_pulang"))+'</div><div class="small">'+(detail?esc(detail)+'<br>':'')+esc(c.reason||"")+'</div></div>'+b+'</div>';
   }).join("");
 }
 
+function syncCorrFields(){
+  var t=($("corrType")&&$("corrType").value)||"lupa_pulang";
+  var showIn=(t==="lupa_masuk"||t==="salah_jam"||t==="dinas"||t==="operasional");
+  var showOut=(t==="lupa_pulang"||t==="salah_jam"||t==="dinas"||t==="operasional");
+  var showBreak=(t==="lupa_istirahat");
+  $("corrInWrap").classList.toggle("hidden", !showIn);
+  $("corrOutWrap").classList.toggle("hidden", !showOut);
+  $("corrBreakOutWrap").classList.toggle("hidden", !showBreak);
+  $("corrBreakInWrap").classList.toggle("hidden", !showBreak);
+  $("corrInTime").required=(t==="lupa_masuk"||t==="salah_jam");
+  $("corrOutTime").required=(t==="lupa_pulang"||t==="salah_jam");
+  $("corrBreakOut").required=(t==="lupa_istirahat");
+  $("corrBreakIn").required=(t==="lupa_istirahat");
+}
+bind("corrType","change", syncCorrFields);
+syncCorrFields();
+
 bind("formCorrection", "submit", async function(e){
-  e.preventDefault(); var msg=$("corrMsg"); msg.innerHTML='<span class="spin"></span> Mengirim…';
-  var date=$("corrDate").value, time=$("corrTime").value, reason=$("corrReason").value.trim();
-  if(!date||!time||!reason){ msg.innerHTML='<div class="notice notice-danger">Tanggal, jam pulang, dan alasan wajib diisi.</div>'; return; }
+  e.preventDefault(); var msg=$("corrMsg"); msg.innerHTML='<span class="spin"></span> Mengirim...';
+  var jenis=($("corrType")&&$("corrType").value)||"lupa_pulang";
+  var date=$("corrDate").value;
+  var reason=$("corrReason").value.trim();
+  var inTime=$("corrInTime").value;
+  var outTime=$("corrOutTime").value;
+  var breakOut=$("corrBreakOut").value;
+  var breakIn=$("corrBreakIn").value;
+  if(!date||!reason){ msg.innerHTML='<div class="notice notice-danger">Tanggal dan keterangan wajib diisi.</div>'; return; }
+  var today=jakartaDateStr();
+  if(date>=today){ msg.innerHTML='<div class="notice notice-danger">Tanggal pengajuan harus tanggal lampau (bukan hari ini / mendatang).</div>'; return; }
+  var diffDays=Math.floor((new Date(today+"T00:00:00+07:00") - new Date(date+"T00:00:00+07:00"))/86400000);
+  if(diffDays>7){ msg.innerHTML='<div class="notice notice-danger">Pengajuan maksimal 7 hari ke belakang.</div>'; return; }
+
+  function isoFor(d,t){ return new Date(d+"T"+t+":00+07:00").toISOString(); }
+  var payload={ employee_id:state.user.id, work_date:date, jenis_koreksi:jenis, reason:reason, status:"pending" };
+
+  if(jenis==="lupa_pulang"){
+    if(!outTime){ msg.innerHTML='<div class="notice notice-danger">Jam pulang usulan wajib diisi.</div>'; return; }
+    payload.actual_clock_out=isoFor(date,outTime);
+  } else if(jenis==="lupa_masuk"){
+    if(!inTime){ msg.innerHTML='<div class="notice notice-danger">Jam masuk usulan wajib diisi.</div>'; return; }
+    payload.proposed_clock_in=isoFor(date,inTime);
+  } else if(jenis==="salah_jam"){
+    if(!inTime||!outTime){ msg.innerHTML='<div class="notice notice-danger">Jam masuk dan jam pulang usulan wajib diisi.</div>'; return; }
+    payload.proposed_clock_in=isoFor(date,inTime);
+    payload.actual_clock_out=isoFor(date,outTime);
+  } else if(jenis==="lupa_istirahat"){
+    if(!breakOut||!breakIn){ msg.innerHTML='<div class="notice notice-danger">Jam istirahat keluar dan masuk wajib diisi.</div>'; return; }
+    payload.proposed_break_out=isoFor(date,breakOut);
+    payload.proposed_break_in=isoFor(date,breakIn);
+  } else if(jenis==="dinas" || jenis==="operasional"){
+    if(inTime) payload.proposed_clock_in=isoFor(date,inTime);
+    if(outTime) payload.actual_clock_out=isoFor(date,outTime);
+  }
+
+  if(payload.proposed_clock_in && payload.actual_clock_out){
+    if(new Date(payload.actual_clock_out) <= new Date(payload.proposed_clock_in)){ msg.innerHTML='<div class="notice notice-danger">Jam pulang harus setelah jam masuk.</div>'; return; }
+  }
+  if(payload.proposed_break_out && payload.proposed_break_in){
+    if(new Date(payload.proposed_break_in) <= new Date(payload.proposed_break_out)){ msg.innerHTML='<div class="notice notice-danger">Jam istirahat masuk harus setelah istirahat keluar.</div>'; return; }
+  }
+
   var att=await sb.from("attendance").select("*").eq("employee_id", state.user.id).eq("work_date", date).maybeSingle();
-  if(att.error||!att.data){ msg.innerHTML='<div class="notice notice-danger">Tidak ada record absen masuk pada tanggal itu, jadi koreksi tidak bisa diajukan.</div>'; return; }
-  if(att.data.clock_out){ msg.innerHTML='<div class="notice notice-warn">Tanggal itu sudah ada jam pulangnya.</div>'; return; }
-  if(att.data.day_status==="izin"||att.data.day_status==="sakit"||att.data.day_status==="istirahat"){ msg.innerHTML='<div class="notice notice-warn">Tanggal itu tercatat '+esc(leaveLabel(att.data.day_status))+', jadi tidak bisa dikoreksi.</div>'; return; }
-  var actualIso=new Date(date+"T"+time+":00+07:00").toISOString();
-  var actualMs=new Date(actualIso).getTime();
-  if(isNaN(actualMs)){ msg.innerHTML='<div class="notice notice-danger">Jam pulang tidak valid.</div>'; return; }
-  var inMs=att.data.clock_in?new Date(att.data.clock_in).getTime():null;
-  if(inMs&&actualMs<=inMs){ msg.innerHTML='<div class="notice notice-danger">Jam pulang harus setelah jam masuk.</div>'; return; }
-  if(actualMs>Date.now()+60000){ msg.innerHTML='<div class="notice notice-danger">Jam pulang tidak boleh di masa depan.</div>'; return; }
-  var ins=await sb.from("correction_requests").insert({ employee_id:state.user.id, attendance_id:att.data.id, work_date:date, actual_clock_out:actualIso, reason:reason, status:"pending" });
+  if(att.error){ msg.innerHTML='<div class="notice notice-danger">Gagal cek data absen: '+esc(att.error.message)+'</div>'; return; }
+  var row=att.data;
+  if(row && (row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat")){
+    msg.innerHTML='<div class="notice notice-warn">Tanggal itu tercatat '+esc(leaveLabel(row.day_status))+', jadi tidak bisa diajukan.</div>'; return;
+  }
+  if((jenis==="lupa_pulang"||jenis==="salah_jam"||jenis==="lupa_istirahat") && !row){
+    msg.innerHTML='<div class="notice notice-danger">Tidak ada record absen pada tanggal itu untuk jenis pengajuan ini.</div>'; return;
+  }
+  if(jenis==="lupa_pulang" && row && row.clock_out){ msg.innerHTML='<div class="notice notice-warn">Tanggal itu sudah ada jam pulang.</div>'; return; }
+  if(jenis==="lupa_masuk" && row && row.clock_in){ msg.innerHTML='<div class="notice notice-warn">Tanggal itu sudah ada jam masuk.</div>'; return; }
+  if(jenis==="lupa_istirahat" && (!row || !row.clock_in)){ msg.innerHTML='<div class="notice notice-danger">Tidak ada jam masuk pada tanggal itu.</div>'; return; }
+  if(payload.actual_clock_out){
+    var inRef = payload.proposed_clock_in || (row && row.clock_in);
+    if(inRef && new Date(payload.actual_clock_out) <= new Date(inRef)){ msg.innerHTML='<div class="notice notice-danger">Jam pulang harus setelah jam masuk.</div>'; return; }
+  }
+
+  payload.attendance_id = row ? row.id : null;
+  var ins=await sb.from("correction_requests").insert(payload);
   if(ins.error){ msg.innerHTML='<div class="notice notice-danger">Gagal mengirim: '+esc(ins.error.message)+'</div>'; return; }
   msg.innerHTML='<div class="notice notice-info">Pengajuan terkirim dengan status <b>Pending</b>. Absen hari berikutnya tetap bisa jalan seperti biasa.</div>';
-  e.target.reset(); await loadNotificationsAndCorrections();
+  e.target.reset(); syncCorrFields(); await loadNotificationsAndCorrections();
 });
 
 (async function(){
