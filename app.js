@@ -358,10 +358,10 @@ function initProfileMenu(){
   menu.className="profile-menu hidden";
   menu.setAttribute("role","dialog");
   menu.setAttribute("aria-label","Profil dan notifikasi");
-  menu.innerHTML='<div id="userMeta" class="profile-menu-meta tiny">—</div>'
+  menu.innerHTML='<div id="userMeta" class="profile-menu-meta tiny">�?"</div>'
+    +'<div class="profile-menu-actions"><button class="btn btn-ghost btnInstall" type="button" aria-label="Install Presensi">dY"� <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button">Keluar</button></div>'
     +'<div class="profile-menu-title">Notifikasi</div>'
-    +'<div id="notifList" class="list"><div class="empty">Tidak ada notifikasi</div></div>'
-    +'<div class="profile-menu-actions"><button class="btn btn-ghost btnInstall" type="button" aria-label="Install Presensi">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button">Keluar</button></div>';
+    +'<div id="notifList" class="list"><div class="empty">Tidak ada notifikasi</div></div>';
   topbar.appendChild(menu);
   document.addEventListener("click",async function(e){
     var target=e.target&&e.target.nodeType===1?e.target:e.target.parentElement;

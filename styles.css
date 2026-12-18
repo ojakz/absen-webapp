@@ -135,3 +135,38 @@ details{border:1px solid var(--line);border-radius:14px;padding:13px 14px;backgr
 @media(max-width:420px){.brand{font-size:16px;gap:8px}.brand-mark{width:32px;height:32px}#userName{max-width:58px}.avatar{width:34px;height:34px}}
 .cal-holiday>span:first-child{white-space:nowrap;flex:0 0 auto;font-weight:700}
 .cal-holiday>span:last-child{min-width:0}
+/* header/profile fixes */
+#userName{display:block;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;font-size:14px;line-height:1.2}
+.userchip>div:first-child{min-width:0;flex:0 1 auto}
+@media(max-width:759px){
+  .topbar{gap:8px;align-items:center}
+  .brand{gap:8px;font-size:17px;flex:0 0 auto}
+  .brand-mark{width:34px;height:34px}
+  .userchip{gap:8px;min-width:0;flex:1 1 auto}
+  #userName{max-width:34vw;font-size:13px;white-space:normal;overflow:hidden;text-overflow:clip;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
+  .avatar{width:36px;height:36px}
+  .btnInstall,.btn-ghost{padding:9px 10px!important;font-size:13px}
+}
+@media(max-width:420px){
+  .topbar{gap:6px}
+  .brand{font-size:15px;gap:7px}
+  .brand-mark{width:30px;height:30px;font-size:14px}
+  #userName{max-width:32vw;font-size:12px}
+  .avatar{width:34px;height:34px}
+  .userchip{gap:6px}
+}
+@media(max-width:360px){
+  .brand{font-size:14px;gap:6px}
+  #userName{max-width:30vw}
+}
+/* profile menu actions at top */
+.profile-menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px 0;padding:0 0 12px 0;border-bottom:1px solid var(--line);border-top:0}
+.profile-menu-meta{padding:0 2px 10px;margin-bottom:10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+/* notif cards in popup: stack on mobile */
+.profile-menu .rowitem{flex-direction:column;align-items:stretch}
+.profile-menu .rowitem>.flex{width:100%;margin-top:10px}
+.profile-menu .rowitem>.flex .btn{flex:1}
+@media(max-width:420px){
+  .profile-menu .rowitem>.flex{flex-direction:column;align-items:stretch}
+  .profile-menu .rowitem>.flex .btn{width:100%}
+}

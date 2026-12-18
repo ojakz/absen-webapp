@@ -1,7 +1,7 @@
-﻿/* Presensi service worker â€” app shell.
+/* Presensi service worker — app shell.
    Network-first for HTML, app.js, styles.css so deploys land quickly;
    cache-first for icons/manifest. Other origins/POSTs never cached. */
-const CACHE = 'presensi-v38';
+const CACHE = 'presensi-v39';
 const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest', '/styles.css', '/app.js', '/riwayat', '/riwayat.html', '/notifikasi', '/notifikasi.html', '/admin', '/admin.html', '/akun', '/akun.html'];
 
 self.addEventListener('install', (event) => {
