@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png" />
+<link rel="apple-touch-icon" href="/favicon.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0284c7" />
+<title>Notifikasi - Presensi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <section id="appView" class="hidden">
+    <div class="topbar">
+      <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">-</div><div id="userMeta" class="tiny">-</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">↓ Install <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+    </div>
+
+    <nav class="tabbar" aria-label="Navigasi utama">
+      <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
+      <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Pengajuan</a>
+      <a class="tab" data-nav="akun" href="akun.html">Akun</a>
+      <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
+    </nav>
+
+    <div id="view-notifikasi">
+      <div class="card">
+        <h2>Notifikasi</h2>
+        <p class="small">Pengingat absen dan hasil pengajuan izin / absen muncul di sini.</p>
+        <div id="notifList" class="list mt"><div class="empty">Memuat notifikasi...</div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+<script>
+(async function(){
+  if(!sb){ location.replace("index.html"); return; }
+  try{
+    var s=await sb.auth.getSession();
+    if(!s || !s.data || !s.data.session){ location.replace("index.html"); return; }
+    state.user=s.data.session.user;
+    state.profile=await ensureProfile(state.user);
+    showApp();
+    await loadNotificationsAndCorrections();
+  }catch(err){ console.error(err); location.replace("index.html"); }
+})();
+</script>
+</body>
+</html>

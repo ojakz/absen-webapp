@@ -166,7 +166,11 @@ function breakMinutes(keluar, masuk){ if(!keluar||!masuk) return 0; return Math.
 function breakSummary(row, openText){ if(!row||!row.istirahat_keluar) return ""; var txt="Istirahat "+jakartaTimeStr(row.istirahat_keluar)+"–"; if(row.istirahat_masuk) txt+=jakartaTimeStr(row.istirahat_masuk)+" ("+breakMinutes(row.istirahat_keluar,row.istirahat_masuk)+" mnt)"; else txt+=" ("+(openText||"sedang istirahat")+")"; return txt; }
 function breakRange(row){ if(!row||!row.istirahat_keluar) return "—"; return jakartaTimeStr(row.istirahat_keluar)+"–"+(row.istirahat_masuk?jakartaTimeStr(row.istirahat_masuk):"…"); }
 function clockInStatusForNow(){ if(TEMP_FULL_FLEX) return "tepat_waktu"; var p=jakartaParts(); var mins=parseInt(p.hour,10)*60+parseInt(p.minute,10); return mins<=9*60 ? "tepat_waktu" : "terlambat"; }
-function leaveLabel(t){ return t==="izin"?"Izin":t==="sakit"?"Sakit":t==="istirahat"?"Istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":(t||""); }
+function leaveLabel(t){ return t==="izin"?"Izin":t==="sakit"?"Sakit":t==="istirahat"?"Cuti":t==="dinas"?"Dinas":t==="operasional"?"Operasional":(t||""); }
+function attachmentHtml(path){
+  if(!path) return "";
+  return '<button type="button" class="btn btn-ghost" data-photo-path="'+esc(path)+'" style="padding:6px 10px;font-size:12px">Lihat lampiran</button>';
+}
 function displayDayStatus(row){ if(!row) return ""; if(row.day_status==="izin"||row.day_status==="sakit"||row.day_status==="istirahat"||row.day_status==="dinas"||row.day_status==="operasional") return row.day_status; if(!row.clock_out && row.work_date && row.work_date<jakartaDateStr()) return "tidak_absen_pulang"; return row.day_status||""; }
 function correctionTypeLabel(t){ return t==="lupa_pulang"?"Lupa pulang":t==="lupa_masuk"?"Lupa masuk":t==="salah_jam"?"Salah jam":t==="lupa_istirahat"?"Lupa istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":"Koreksi"; }
 function lateMinutesOf(row){
@@ -188,7 +192,7 @@ function statusBadge(row, opts){
   if(ds==="tidak_absen_pulang") return '<span class="badge badge-danger">Tidak absen pulang</span>';
   if(ds==="izin") return '<span class="badge badge-accent">Izin</span>';
   if(ds==="sakit") return '<span class="badge badge-warn">Sakit</span>';
-  if(ds==="istirahat") return '<span class="badge badge-soft">Istirahat</span>';
+  if(ds==="istirahat") return '<span class="badge badge-soft">Cuti</span>';
   if(ds==="dinas") return '<span class="badge badge-accent">Dinas</span>';
   if(ds==="operasional") return '<span class="badge badge-ok">Operasional</span>';
   return '<span class="badge badge-warn">Belum pulang</span>';
@@ -209,6 +213,74 @@ async function selfieSignedUrl(path){
     var d=r.data||{};
     return d.signedUrl || d.signedURL || d.signed_url || null;
   }catch(e){ return null; }
+}
+function compressAttachment(file){
+  return new Promise(function(resolve, reject){
+    if(!file){ resolve(null); return; }
+    if(!/^image\//i.test(file.type)){ reject(new Error("Lampiran harus berupa gambar.")); return; }
+    var url=URL.createObjectURL(file), img=new Image();
+    img.onload=function(){
+      URL.revokeObjectURL(url);
+      var maxSide=1024, scale=Math.min(1, maxSide/Math.max(img.width, img.height));
+      var c=document.createElement("canvas");
+      c.width=Math.max(1,Math.round(img.width*scale)); c.height=Math.max(1,Math.round(img.height*scale));
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      function pass(){
+        var qs=[0.78,0.66,0.54,0.42,0.35], i=0;
+        function attempt(){
+          c.toBlob(function(blob){
+            if(!blob){ reject(new Error("Gagal mengompres lampiran.")); return; }
+            if(blob.size<=500*1024){ resolve(blob); return; }
+            i++;
+            if(i<qs.length){ attempt(); return; }
+            if(c.width>320){ c.width=Math.round(c.width*0.75); c.height=Math.round(c.height*0.75); pass(); }
+            else reject(new Error("Lampiran masih terlalu besar setelah dikompres."));
+          },"image/jpeg",qs[i]);
+        }
+        attempt();
+      }
+      pass();
+    };
+    img.onerror=function(){ URL.revokeObjectURL(url); reject(new Error("Gagal membaca lampiran.")); };
+    img.src=url;
+  });
+}
+async function uploadAttachment(file, folder, workDate){
+  if(!file) return null;
+  if(!state.user) throw new Error("Sesi berakhir. Muat ulang halaman.");
+  var blob=await compressAttachment(file);
+  var safeDate=String(workDate||jakartaDateStr()).replace(/[^0-9-]/g,"");
+  var path=state.user.id+"/"+folder+"/"+safeDate+"-"+Date.now()+".jpg";
+  var up=await sb.storage.from("selfie").upload(path, blob, {contentType:"image/jpeg", upsert:false});
+  if(up.error) throw new Error("Lampiran gagal diunggah: "+up.error.message);
+  return path;
+}
+function bindAttachmentPreview(inputId, msgId){
+  var input=$(inputId), box=$(msgId);
+  if(!input || !box) return;
+  input.addEventListener("change", async function(){
+    var f=input.files && input.files[0];
+    if(!f){ box.innerHTML=""; return; }
+    box.innerHTML='<span class="spin"></span> Menyiapkan lampiran...';
+    try{ var blob=await compressAttachment(f); box.innerHTML='<span class="tiny">Lampiran siap: '+esc(f.name)+' ('+Math.round(blob.size/1024)+' KB)</span>'; }
+    catch(err){ box.innerHTML='<span class="tiny" style="color:var(--danger)">'+esc(err.message||String(err))+'</span>'; }
+  });
+}
+function bindPhotoLinks(root){
+  if(!root) return;
+  root.querySelectorAll("[data-photo-path]").forEach(function(a){
+    a.addEventListener("click", async function(e){
+      e.preventDefault();
+      var url=await selfieSignedUrl(a.dataset.photoPath);
+      if(!url){ toast("Lampiran tidak bisa dibuka.",4000); return; }
+      window.open(url,"_blank","noopener");
+    });
+  });
+}
+async function notifyRequestResult(employeeId, type, message){
+  if(!employeeId) return;
+  try{ await sb.from("notifications").insert({employee_id:employeeId, type:type, message:message, is_read:false}); }
+  catch(e){ console.warn(e); }
 }
 function selfiePhotoItems(row){
   return [
@@ -323,7 +395,7 @@ function showApp(){
   var v=$("appView"); if(v) v.classList.remove("hidden");
   var n=$("userName"); if(n) n.textContent=state.profile.full_name;
   var m=$("userMeta"); if(m) m.textContent=state.profile.email+" · "+(state.profile.position||state.profile.role);
-  var av=$("userAvatar"); if(av) av.textContent=(state.profile.full_name||"?").trim().charAt(0).toUpperCase();
+  var av=$("userAvatar"); if(av){ var ini=av.querySelector(".avatar-initial"); if(ini) ini.textContent=(state.profile.full_name||"?").trim().charAt(0).toUpperCase(); }
   var t=$("tabAdmin"); if(t) t.classList.toggle("hidden", !(state.profile.role==="admin" || state.profile.role==="kepegawaian"));
   tickClock();
 }
@@ -336,6 +408,7 @@ function setActiveNav(){
   var page="beranda";
   if(/(^|\/)riwayat(\.html)?$/.test(path)) page="riwayat";
   else if(/(^|\/)notifikasi(\.html)?$/.test(path)) page="notifikasi";
+  else if(/(^|\/)inbox(\.html)?$/.test(path)) page="notifikasi";
   else if(/(^|\/)akun(\.html)?$/.test(path)) page="akun";
   else if(/(^|\/)admin(\.html)?$/.test(path)) page="admin";
   document.querySelectorAll(".tabbar .tab").forEach(function(a){ a.classList.remove("active"); });
@@ -423,6 +496,17 @@ function renderToday(isWorkday){
 }
 
 /* ---- Notifikasi lupa pulang + badge (shared) ---- */
+function renderNotificationsPage(list, err){
+  var nbox=$("notifList"); if(!nbox) return;
+  if(err){ nbox.innerHTML='<div class="empty">Gagal memuat notifikasi: '+esc(err.message)+'</div>'; return; }
+  if(!list.length){ nbox.innerHTML='<div class="empty">Belum ada notifikasi.</div>'; return; }
+  nbox.innerHTML=list.map(function(n){
+    var canCorrect=(n.type==="forgot_clock_out" && n.attendance_id);
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(n.message)+'</div><div class="tiny">'+esc(new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(n.created_at)))+' WIB</div></div><div class="flex">'+(canCorrect?'<a class="btn btn-primary" href="notifikasi.html" style="padding:9px 12px">Ajukan Absen</a>':'')+(n.is_read?'':'<button class="btn btn-ghost" type="button" data-read-id="'+esc(n.id)+'" style="padding:9px 12px">Tandai dibaca</button>')+'</div></div>';
+  }).join("");
+  nbox.querySelectorAll("[data-read-id]").forEach(function(b){ b.addEventListener("click", async function(){ await sb.from("notifications").update({is_read:true}).eq("id", b.dataset.readId); loadNotificationsAndCorrections(); }); });
+}
+
 async function loadNotificationsAndCorrections(){
   // Buat notifikasi untuk hari lampau yang belum pulang (di sisi app, keesokan harinya)
   try{
@@ -444,7 +528,7 @@ async function loadNotificationsAndCorrections(){
   // (mis. koreksinya sudah disetujui). Sebelum perbaikan 2026-11-04, notifikasi
   // tidak pernah dibersihkan, jadi tetap tampil walau koreksi sudah beres.
   try{
-    var allN=await sb.from("notifications").select("id, attendance_id").eq("employee_id", state.user.id);
+    var allN=await sb.from("notifications").select("id, attendance_id").eq("employee_id", state.user.id).eq("type", "forgot_clock_out");
     if(!allN.error && allN.data && allN.data.length){
       var ids=allN.data.map(function(n){ return n.attendance_id; }).filter(Boolean);
       if(ids.length){
@@ -459,7 +543,7 @@ async function loadNotificationsAndCorrections(){
   var nres=await sb.from("notifications").select("*").eq("employee_id", state.user.id).order("created_at",{ascending:false}).limit(20);
   var unread=0; (nres.data||[]).forEach(function(n){ if(!n.is_read) unread++; });
   var badge=$("notifBadge");
-  if(badge){ badge.textContent=unread; badge.classList.toggle("hidden", unread===0); }
+  if(badge){ badge.textContent=unread>9?"9+":unread; badge.classList.toggle("show", unread>0); }
   if(typeof renderNotificationsPage === "function") await renderNotificationsPage(nres.data||[], nres.error||null);
 
   var lbox=$("myLeaves");
@@ -467,14 +551,16 @@ async function loadNotificationsAndCorrections(){
     var lres=await sb.from("leave_requests").select("*").eq("employee_id", state.user.id).order("created_at",{ascending:false}).limit(10);
     state.leaves=lres.data||[];
     if(lres.error){ lbox.innerHTML='<div class="empty">Gagal memuat pengajuan: '+esc(lres.error.message)+'</div>'; }
-    else if(!state.leaves.length){ lbox.innerHTML='<div class="empty">Belum ada pengajuan izin / sakit / istirahat.</div>'; }
+    else if(!state.leaves.length){ lbox.innerHTML='<div class="empty">Belum ada pengajuan izin / sakit / cuti.</div>'; }
     else{
       lbox.innerHTML=state.leaves.map(function(l){
         var b=l.status==="approved"?'<span class="badge badge-ok">Disetujui</span>':l.status==="rejected"?'<span class="badge badge-danger">Ditolak</span>':'<span class="badge badge-warn">Pending</span>';
-        return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(leaveLabel(l.type))+' · '+esc(fmtDateID(l.work_date))+'</div><div class="small">'+esc(l.reason)+'</div></div>'+b+'</div>';
+        return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(leaveLabel(l.type))+' · '+esc(fmtDateID(l.work_date))+'</div><div class="small">'+esc(l.reason)+'</div></div>'+b+'<div class="flex mt">'+attachmentHtml(l.photo_path)+'</div></div>';
       }).join("");
+      bindPhotoLinks(lbox);
     }
   }
+  if(typeof renderMyCorrections === "function") await renderMyCorrections();
 }
 
 bind("formLeave", "submit", async function(e){
@@ -486,11 +572,18 @@ bind("formLeave", "submit", async function(e){
   if(ex.data){ msg.innerHTML='<div class="notice notice-warn">Sudah ada pengajuan (pending / disetujui) untuk tanggal itu.</div>'; return; }
   var att=await sb.from("attendance").select("*").eq("employee_id", state.user.id).eq("work_date", date).maybeSingle();
   if(att.error){ msg.innerHTML='<div class="notice notice-danger">Gagal memeriksa absen: '+esc(att.error.message)+'</div>'; return; }
-  if(att.data&&att.data.clock_in){ msg.innerHTML='<div class="notice notice-warn">Hari itu sudah ada absen masuk, jadi izin / sakit / istirahat tidak berlaku.</div>'; return; }
-  var ins=await sb.from("leave_requests").insert({ employee_id:state.user.id, work_date:date, type:type, reason:reason, status:"pending" });
+  if(att.data&&att.data.clock_in){ msg.innerHTML='<div class="notice notice-warn">Hari itu sudah ada absen masuk, jadi izin / sakit / cuti tidak berlaku.</div>'; return; }
+  var photoPath=null;
+  var photoInput=$("leavePhoto");
+  if(photoInput && photoInput.files && photoInput.files[0]){
+    msg.innerHTML='<span class="spin"></span> Mengunggah lampiran...';
+    try{ photoPath=await uploadAttachment(photoInput.files[0], "lampiran-izin", date); }
+    catch(err){ msg.innerHTML='<div class="notice notice-danger">'+esc(err.message||String(err))+'</div>'; return; }
+  }
+  var ins=await sb.from("leave_requests").insert({ employee_id:state.user.id, work_date:date, type:type, reason:reason, status:"pending", photo_path:photoPath });
   if(ins.error){ msg.innerHTML='<div class="notice notice-danger">Gagal mengirim: '+esc(ins.error.message)+'</div>'; return; }
   msg.innerHTML='<div class="notice notice-info">Pengajuan terkirim dengan status <b>Pending</b>. Kalau disetujui admin, hari itu tercatat sebagai '+esc(leaveLabel(type))+', bukan alpa.</div>';
-  e.target.reset(); loadNotificationsAndCorrections();
+  e.target.reset(); var pm=$("leavePhotoMsg"); if(pm) pm.innerHTML=""; loadNotificationsAndCorrections();
 });
 
 /* ---- Selfie ---- */
@@ -608,6 +701,8 @@ bind("btnSaveSelfie", "click", async function(){
 /* ---- Init ---- */
 (async function init(){
   setActiveNav();
+  bindAttachmentPreview("leavePhoto","leavePhotoMsg");
+  bindAttachmentPreview("corrPhoto","corrPhotoMsg");
   tickClock();
   if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js').catch(function(e){ console.warn('SW gagal:', e); }); }
   if(!$("authView")) return;

@@ -23,13 +23,13 @@
   <section id="appView" class="hidden">
     <div class="topbar">
       <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
-      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
       <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
       <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
-      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Pengajuan</a>
       <a class="tab" data-nav="akun" href="akun.html">Akun</a>
       <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
     </nav>
@@ -53,7 +53,7 @@
             <form id="formFilter" class="flex mt" style="align-items:end">
               <div style="flex:1;min-width:150px"><label for="fFrom">Dari tanggal</label><input id="fFrom" type="date"></div>
               <div style="flex:1;min-width:150px"><label for="fTo">Sampai tanggal</label><input id="fTo" type="date"></div>
-              <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option><option value="dinas">Dinas</option><option value="operasional">Operasional</option></select></div>
+              <div style="flex:1;min-width:150px"><label for="fStatus">Status hari</label><select id="fStatus"><option value="">Semua status</option><option value="lengkap">Lengkap</option><option value="jam_kurang">Jam kurang</option><option value="belum_pulang">Belum pulang</option><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Cuti</option><option value="dinas">Dinas</option><option value="operasional">Operasional</option></select></div>
               <button class="btn btn-primary" type="submit">Terapkan</button>
               <button class="btn btn-ghost" type="button" id="btnCsv">Export CSV</button>
             <button class="btn btn-ghost" type="button" id="btnXlsx">Ekspor XLSX</button>
@@ -69,7 +69,7 @@
         </section>
         <section class="admin-section hidden" data-section="leaves">
           <div class="card">
-            <h2>Pengajuan izin — pending</h2><p class="small">Setujui untuk mencatat hari itu sebagai izin / sakit / istirahat. Kalau hari itu sudah ada absen masuk, pengajuan tidak bisa disetujui.</p>
+            <h2>Pengajuan izin — pending</h2><p class="small">Setujui untuk mencatat hari itu sebagai izin / sakit / cuti. Kalau hari itu sudah ada absen masuk, pengajuan tidak bisa disetujui.</p>
             <div id="adminLeaves" class="list mt"><div class="empty">Memuat...</div></div>
           </div>
         </section>
@@ -280,7 +280,7 @@ function openRecapDetail(id){
   var row=(state.adminRecapRows||[]).filter(function(r){ return String(r.id)===String(id); })[0];
   if(!row){ toast("Data rekap tidak ditemukan."); return; }
   var p=profileMap[row.employee_id]||{};
-  var ds=displayDayStatus(row); var showDs=(ds==="jam_kurang")?"lengkap":ds; var rowForBadge=Object.assign({},row,{day_status:showDs});
+  var ds=displayDayStatus(row); var showDs=(typeof statusLabelXlsx==="function")?statusLabelXlsx(r):((ds==="jam_kurang")?"lengkap":ds); var rowForBadge=Object.assign({},row,{day_status:showDs});
   $("recapDetailMeta").innerHTML='<b>'+esc(p.full_name||"-")+'</b> - '+esc(fmtDateID(row.work_date))+'<br>Masuk '+esc(jakartaTimeStr(row.clock_in))+' - Pulang '+esc(jakartaTimeStr(row.clock_out))+' - '+esc(fmtHours(row.total_hours))+'<br>'+statusBadge(rowForBadge);
   $("recapDetailPhotos").innerHTML="";
   $("recapDetailModal").classList.add("open");
@@ -387,7 +387,7 @@ function statusLabelXlsx(row){
   if(ds==="tidak_absen_pulang") return "Tidak absen pulang";
   if(ds==="izin") return "Izin";
   if(ds==="sakit") return "Sakit";
-  if(ds==="istirahat") return "Istirahat";
+  if(ds==="istirahat") return "Cuti";
   if(ds==="dinas") return "Dinas";
   if(ds==="operasional") return "Operasional";
   return "Belum pulang";
@@ -773,7 +773,7 @@ async function exportPerEmployeeXlsx(range, rows, holidays){
       ["Terlambat", summary.telat],
       ["Izin", summary.izin],
       ["Sakit", summary.sakit],
-      ["Istirahat", summary.istirahat],
+      ["Cuti", summary.istirahat],
       ["Dinas", summary.dinas],
       ["Operasional", summary.operasional],
       ["Bolong", summary.bolong],
@@ -884,8 +884,9 @@ async function loadAdminCorrections(){
   if(!res.data.length){ box.innerHTML='<div class="empty">Tidak ada pengajuan pending.</div>'; return; }
   box.innerHTML=res.data.map(function(c){ var p=profileMap[c.employee_id]||{};
     var detail=corrDetail(c);
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||c.employee_id)+'</div><div class="small">'+esc(fmtDateID(c.work_date))+' - '+esc(corrTypeLabel(c.jenis_koreksi||"lupa_pulang"))+(detail?'<br>Usulan: '+esc(detail):'')+'<br>'+esc(c.reason||"")+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-approve="'+esc(c.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-reject="'+esc(c.id)+'" style="padding:9px 12px">Tolak</button></div></div>';
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||c.employee_id)+'</div><div class="small">'+esc(fmtDateID(c.work_date))+' - '+esc(corrTypeLabel(c.jenis_koreksi||"lupa_pulang"))+(detail?'<br>Usulan: '+esc(detail):'')+'<br>'+esc(c.reason||"")+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-approve="'+esc(c.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-reject="'+esc(c.id)+'" style="padding:9px 12px">Tolak</button></div>'+'<div class="flex mt">'+attachmentHtml(c.photo_path)+'</div></div>';
   }).join("");
+  bindPhotoLinks(box);
   box.querySelectorAll("[data-approve]").forEach(function(b){ b.addEventListener("click", function(){ reviewCorrection(b.dataset.approve,true); }); });
   box.querySelectorAll("[data-reject]").forEach(function(b){ b.addEventListener("click", function(){ reviewCorrection(b.dataset.reject,false); }); });
 }
@@ -988,6 +989,7 @@ async function reviewCorrection(id, approve){
   }
   var rev=await sb.from("correction_requests").update({ status: approve?"approved":"rejected", reviewed_by:state.user.id, reviewed_at:nowIso }).eq("id", id);
   if(rev.error){ toast("Gagal menyimpan keputusan: "+rev.error.message); return; }
+  await notifyRequestResult(c.employee_id, approve?"correction_approved":"correction_rejected", "Pengajuan absen "+fmtDateID(c.work_date)+" telah "+(approve?"disetujui":"ditolak")+".");
   toast(approve?"Pengajuan disetujui. Record diperbarui & ditandai dikoreksi via pengajuan.":"Pengajuan ditolak.");
   await Promise.all([loadAdminCorrections(), loadAdminLeaves(), loadAdminRecap()]);
 }
@@ -997,8 +999,9 @@ async function loadAdminLeaves(){
   if(res.error){ box.innerHTML='<div class="empty">Gagal memuat: '+esc(res.error.message)+'</div>'; return; }
   if(!res.data.length){ box.innerHTML='<div class="empty">Tidak ada pengajuan pending.</div>'; return; }
   box.innerHTML=res.data.map(function(l){ var p=profileMap[l.employee_id]||{};
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||l.employee_id)+'</div><div class="small">'+esc(leaveLabel(l.type))+' · '+esc(fmtDateID(l.work_date))+'<br>'+esc(l.reason)+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-leave-approve="'+esc(l.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-leave-reject="'+esc(l.id)+'" style="padding:9px 12px">Tolak</button></div></div>';
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:800">'+esc(p.full_name||l.employee_id)+'</div><div class="small">'+esc(leaveLabel(l.type))+' · '+esc(fmtDateID(l.work_date))+'<br>'+esc(l.reason)+'</div></div><div class="flex"><button class="btn btn-primary" type="button" data-leave-approve="'+esc(l.id)+'" style="padding:9px 12px">Setujui</button><button class="btn btn-danger" type="button" data-leave-reject="'+esc(l.id)+'" style="padding:9px 12px">Tolak</button></div>'+'<div class="flex mt">'+attachmentHtml(l.photo_path)+'</div></div>';
   }).join("");
+  bindPhotoLinks(box);
   box.querySelectorAll("[data-leave-approve]").forEach(function(b){ b.addEventListener("click", function(){ reviewLeave(b.dataset.leaveApprove,true); }); });
   box.querySelectorAll("[data-leave-reject]").forEach(function(b){ b.addEventListener("click", function(){ reviewLeave(b.dataset.leaveReject,false); }); });
 }
@@ -1015,6 +1018,7 @@ async function reviewLeave(id, approve){
   }
   var rev=await sb.from("leave_requests").update({ status: approve?"approved":"rejected", reviewed_by:state.user.id, reviewed_at:nowIso }).eq("id", id);
   if(rev.error){ toast("Gagal menyimpan keputusan: "+rev.error.message); return; }
+  await notifyRequestResult(l.employee_id, approve?"leave_approved":"leave_rejected", "Pengajuan "+leaveLabel(l.type).toLowerCase()+" "+fmtDateID(l.work_date)+" telah "+(approve?"disetujui":"ditolak")+".");
   toast(approve?"Pengajuan disetujui. Hari itu tercatat sebagai "+leaveLabel(l.type)+".":"Pengajuan ditolak.");
   await Promise.all([loadAdminCorrections(), loadAdminLeaves(), loadAdminRecap()]);
 }
@@ -1306,6 +1310,7 @@ async function deleteLocation(id){
     state.profile=await ensureProfile(state.user);
     if(!state.profile || !(state.profile.role==="admin" || state.profile.role==="kepegawaian")){ location.replace("index.html"); return; }
     showApp();
+    await loadNotificationsAndCorrections();
     await loadAdmin();
   }catch(err){ console.error(err); location.replace("index.html"); }
 })();

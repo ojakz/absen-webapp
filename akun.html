@@ -23,13 +23,13 @@
   <section id="appView" class="hidden">
     <div class="topbar">
       <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
-      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
       <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
       <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
-      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Pengajuan</a>
       <a class="tab" data-nav="akun" href="akun.html">Akun</a>
       <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
     </nav>
@@ -106,6 +106,7 @@ bind("formPassword","submit", async function(e){
     state.user=s.data.session.user;
     state.profile=await ensureProfile(state.user);
     showApp();
+    await loadNotificationsAndCorrections();
     await loadLocations();
     renderAccount();
   }catch(err){ console.error(err); location.replace("index.html"); }

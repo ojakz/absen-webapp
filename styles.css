@@ -23,7 +23,10 @@ button,input,select,textarea{font:inherit}
 .userchip>div{min-width:0}
 #userName{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #btnLogout{flex:0 0 auto;white-space:nowrap}
-.avatar{width:36px;height:36px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800;font-size:14px;flex:none;position:relative;text-decoration:none}
+.avatar-btn{cursor:pointer}
+.avatar-badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:var(--danger);color:#fff;font-size:10px;font-weight:800;line-height:18px;text-align:center;border:2px solid var(--surface);display:none}
+.avatar-badge.show{display:inline-block}
 .small{font-size:13px;color:var(--muted)} .tiny{font-size:12px;color:var(--muted)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
 .grid{display:grid;gap:14px}
@@ -119,6 +122,7 @@ details{border:1px solid var(--line);border-radius:14px;padding:13px 14px;backgr
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}input[type="checkbox"]{width:auto;padding:0;accent-color:var(--accent,#0284c7)}
 #userName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
-@media(max-width:759px){.avatar{display:none}.topbar{gap:8px}.userchip{gap:7px}}
+@media(max-width:759px){.topbar{gap:8px}.userchip{gap:7px}#userName{max-width:78px;font-size:13px}.btnInstall,.btn-ghost{padding:9px 10px!important;font-size:13px}}
+@media(max-width:420px){.brand{font-size:16px;gap:8px}.brand-mark{width:32px;height:32px}#userName{max-width:58px}.btnInstall{display:none}.avatar{width:34px;height:34px}}
 .cal-holiday>span:first-child{white-space:nowrap;flex:0 0 auto;font-weight:700}
 .cal-holiday>span:last-child{min-width:0}

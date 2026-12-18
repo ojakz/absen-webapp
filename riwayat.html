@@ -23,13 +23,13 @@
   <section id="appView" class="hidden">
     <div class="topbar">
       <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
-      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
       <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
       <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
-      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Pengajuan</a>
       <a class="tab" data-nav="akun" href="akun.html">Akun</a>
       <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
     </nav>
@@ -41,6 +41,7 @@
           <h2 id="calTitle" style="margin:0;text-align:center;font-size:17px">—</h2>
           <button class="btn btn-ghost" id="calNext" type="button" style="padding:9px 14px;font-size:18px" aria-label="Bulan berikutnya">›</button>
         </div>
+        <div id="calMissing" class="notice notice-warn mt"></div>
         <div id="calGrid" class="cal-grid mt" aria-label="Kalender absen"></div>
         <div id="calHolidays" class="cal-holidays mt"></div>
         <div id="calLegend" class="cal-legend mt"></div>
@@ -106,7 +107,7 @@ function calStatusInfo(row){
   var dds=(typeof displayDayStatus==="function")?displayDayStatus(row):(row.day_status||"");
   if(dds==="izin") return {cls:"cal-izin",label:"Izin"};
   if(dds==="sakit") return {cls:"cal-sakit",label:"Sakit"};
-  if(dds==="istirahat") return {cls:"cal-teal",label:"Istirahat"};
+  if(dds==="istirahat") return {cls:"cal-teal",label:"Cuti"};
   if(dds==="dinas") return {cls:"cal-dinas",label:"Dinas"};
   if(dds==="operasional") return {cls:"cal-operasional",label:"Operasional"};
   if(dds==="tidak_absen_pulang") return {cls:"cal-amber",label:"Belum absen pulang"};
@@ -124,7 +125,7 @@ function calShift(delta){
 function calMonthStart(y,m){ return calDateStr(y,m,1); }
 function calMonthNext(y,m){ if(m>=12) return {y:y+1,m:1}; return {y:y,m:m+1}; }
 function renderCalendar(y,m,holRows,holMap,attMap,hErr){
-  var today=jakartaDateStr(), grid=$("calGrid"), html="";
+  var today=jakartaDateStr(), grid=$("calGrid"), html="", missing=[], incomplete=[];
   ["Sen","Sel","Rab","Kam","Jum","Sab","Min"].forEach(function(n){ html+='<div class="cal-dow">'+n+'</div>'; });
   var firstDow=new Date(Date.UTC(y,m-1,1)).getUTCDay(), lead=(firstDow+6)%7;
   for(var i=0;i<lead;i++) html+='<div class="cal-day cal-empty" aria-hidden="true"></div>';
@@ -135,7 +136,12 @@ function renderCalendar(y,m,holRows,holMap,attMap,hErr){
     var off=!!hol||dow===0||dow===6, cls="cal-day", label=d+" "+CAL_MONTHS[m-1]+" "+y;
     if(dateStr===today) cls+=" is-today";
     if(off) label+=" — "+(hol?(hol.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+": "+(hol.name||""):"akhir pekan");
-    if(info) label+=(off?" • ":" — ")+info.label;
+    if(info) label+=(off?" - ":" - ")+info.label;
+    else if(!att&&!off&&dateStr<today) label+=" - tidak ada absen";
+    if(!off&&dateStr<today){
+      if(!att) missing.push(d+" "+CAL_MONTHS_SHORT[m-1]);
+      else if(info && info.label==="Belum absen pulang") incomplete.push(d+" "+CAL_MONTHS_SHORT[m-1]);
+    }
     else if(!att&&!off&&dateStr<today) label+=" — tidak ada absen";
     html+='<div class="'+cls+'" title="'+esc(label)+'"><span class="cal-num'+(off?" red":"")+'">'+d+'</span>';
     if(info) html+='<span class="cal-dot '+info.cls+'"></span>';
@@ -143,6 +149,11 @@ function renderCalendar(y,m,holRows,holMap,attMap,hErr){
     html+='</div>';
   }
   grid.innerHTML=html;
+  var mb=$("calMissing"), parts=[];
+  if(missing.length) parts.push("Belum absen: "+missing.join(", "));
+  if(incomplete.length) parts.push("Belum absen pulang: "+incomplete.join(", "));
+  mb.innerHTML=parts.length?parts.map(function(x){ return '<div>'+esc(x)+'</div>'; }).join(""):"";
+  mb.classList.toggle("hidden", !parts.length);
   var hb=$("calHolidays");
   if(hErr){ hb.innerHTML='<div class="cal-holiday">Gagal memuat hari libur.</div>'; }
   else if(!holRows.length){ hb.innerHTML='<div class="cal-holiday">Tidak ada hari libur bulan ini.</div>'; }
@@ -152,7 +163,7 @@ function renderCalendar(y,m,holRows,holMap,attMap,hErr){
       return '<div class="cal-holiday"><span>'+dd+' '+CAL_MONTHS_SHORT[mm-1]+'</span><span>— '+esc(h.type==="cuti_bersama"?"Cuti Bersama":"Libur Nasional")+' '+esc(h.name||"")+'</span></div>';
     }).join("");
   }
-  var legend=[["s-blue","Lengkap"],["s-amber","Telat / bolong"],["s-purple","Izin"],["s-orange","Sakit"],["s-teal","Istirahat"],["s-indigo","Dinas"],["s-cyan","Operasional"],["s-pink","Bolong (tidak absen)"]];
+  var legend=[["s-blue","Lengkap"],["s-amber","Telat / bolong"],["s-purple","Izin"],["s-orange","Sakit"],["s-teal","Cuti"],["s-indigo","Dinas"],["s-cyan","Operasional"],["s-pink","Bolong (tidak absen)"]];
   $("calLegend").innerHTML=legend.map(function(x){ return '<span class="cal-legend-item"><span class="cal-swatch '+x[0]+'"></span>'+x[1]+'</span>'; }).join("");
 }
 async function loadCalendar(){

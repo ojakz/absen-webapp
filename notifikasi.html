@@ -23,25 +23,39 @@
   <section id="appView" class="hidden">
     <div class="topbar">
       <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
-      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
       <a class="tab" data-nav="beranda" href="index.html">Beranda</a>
       <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
-      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Pengajuan</a>
       <a class="tab" data-nav="akun" href="akun.html">Akun</a>
       <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
     </nav>
 
     <div id="view-notifikasi">
       <div class="card">
-        <h2>Notifikasi</h2><p class="small">Kalau kamu lupa absen pulang, pengingatnya muncul di sini keesokan harinya.</p>
-        <div id="notifList" class="list mt"><div class="empty">Memuat notifikasi…</div></div>
+        <h2>Ajukan izin / sakit / cuti</h2>
+        <p class="small">Untuk satu hari penuh kamu tidak masuk. Admin akan menyetujui atau menolak; kalau disetujui, hari itu tercatat sesuai jenisnya.</p>
+        <form id="formLeave" class="mt">
+          <div class="grid" style="grid-template-columns:1fr 1fr">
+            <div class="field"><label for="leaveType">Jenis</label><select id="leaveType" required><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Cuti</option></select></div>
+            <div class="field"><label for="leaveDate">Tanggal</label><input id="leaveDate" type="date" required></div>
+          </div>
+          <div class="field"><label for="leaveReason">Alasan singkat</label><textarea id="leaveReason" required placeholder="Contoh: ada keperluan keluarga, demam, cuti atas saran dokter"></textarea></div>
+          <div class="field"><label for="leavePhoto">Lampiran foto (opsional)</label><input id="leavePhoto" type="file" accept="image/*"><div id="leavePhotoMsg" class="tiny mt"></div></div>
+          <button class="btn btn-primary btn-block" type="submit">Kirim pengajuan ke admin</button>
+          <div id="leaveMsg" class="mt"></div>
+        </form>
+      </div>
+      <div class="card mt">
+        <h2>Pengajuan izin saya</h2>
+        <div id="myLeaves" class="list mt"><div class="empty">Memuat...</div></div>
       </div>
       <div class="card mt">
         <h2>Ajukan Absen</h2>
-        <p class="small">Ajukan koreksi absensi (lupa masuk/pulang, salah jam, lupa istirahat, dinas, operasional). Hanya untuk tanggal lampau (maks 7 hari ke belakang). Keterangan wajib.</p>
+        <p class="small">Ajukan koreksi absensi (lupa masuk/pulang, salah jam, lupa istirahat, dinas, operasional). Boleh untuk hari ini atau tanggal lampau (maks 7 hari ke belakang). Keterangan wajib.</p>
         <form id="formCorrection" class="mt">
           <div class="grid" style="grid-template-columns:1fr 1fr">
             <div class="field"><label for="corrType">Jenis pengajuan</label><select id="corrType" required>
@@ -62,6 +76,7 @@
           </div>
           <div class="field"><label for="corrReason">Keterangan (wajib)</label><textarea id="corrReason" required placeholder="Jelaskan alasan pengajuan"></textarea></div>
           <button class="btn btn-primary btn-block" type="submit">Ajukan Absen</button>
+          <div class="field"><label for="corrPhoto">Lampiran foto (opsional)</label><input id="corrPhoto" type="file" accept="image/*"><div id="corrPhotoMsg" class="tiny mt"></div></div>
           <div id="corrMsg" class="mt"></div>
         </form>
       </div>
@@ -79,20 +94,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="app.js"></script>
 <script>
-async function renderNotificationsPage(list, err){
-  var nbox=$("notifList");
-  if(err){ nbox.innerHTML='<div class="empty">Gagal memuat notifikasi: '+esc(err.message)+'</div>'; }
-  else if(!list.length){ nbox.innerHTML='<div class="empty">Belum ada notifikasi.</div>'; }
-  else{
-    nbox.innerHTML=list.map(function(n){
-      return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(n.message)+'</div><div class="tiny">'+esc(new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(n.created_at)))+' WIB</div></div><div class="flex"><button class="btn btn-primary" type="button" data-correct-for="'+esc(n.attendance_id||"")+'" style="padding:9px 12px">Ajukan Absen</button>'+(n.is_read?'':'<button class="btn btn-ghost" type="button" data-read-id="'+esc(n.id)+'" style="padding:9px 12px">Tandai dibaca</button>')+'</div></div>';
-    }).join("");
-    nbox.querySelectorAll("[data-read-id]").forEach(function(b){ b.addEventListener("click", async function(){ await sb.from("notifications").update({is_read:true}).eq("id", b.dataset.readId); loadNotificationsAndCorrections(); }); });
-    nbox.querySelectorAll("[data-correct-for]").forEach(function(b){ b.addEventListener("click", function(){ var r=$("corrReason"); if(r) r.focus(); }); });
-  }
-  await renderMyCorrections();
-}
-
 function corrTypeLabel(t){ return t==="lupa_pulang"?"Lupa pulang":t==="lupa_masuk"?"Lupa masuk":t==="salah_jam"?"Salah jam":t==="lupa_istirahat"?"Lupa istirahat":t==="dinas"?"Dinas":t==="operasional"?"Operasional":"Koreksi"; }
 function corrDetail(c){
   var parts=[];
@@ -111,8 +112,9 @@ async function renderMyCorrections(){
   box.innerHTML=state.corrections.map(function(c){
     var b=c.status==="approved"?'<span class="badge badge-ok">Disetujui</span>':c.status==="rejected"?'<span class="badge badge-danger">Ditolak</span>':'<span class="badge badge-warn">Pending</span>';
     var detail=corrDetail(c);
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(fmtDateID(c.work_date))+' - '+esc(corrTypeLabel(c.jenis_koreksi||"lupa_pulang"))+'</div><div class="small">'+(detail?esc(detail)+'<br>':'')+esc(c.reason||"")+'</div></div>'+b+'</div>';
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(fmtDateID(c.work_date))+' - '+esc(corrTypeLabel(c.jenis_koreksi||"lupa_pulang"))+'</div><div class="small">'+(detail?esc(detail)+'<br>':'')+esc(c.reason||"")+'</div></div>'+b+'<div class="flex mt">'+attachmentHtml(c.photo_path)+'</div></div>';
   }).join("");
+  bindPhotoLinks(box);
 }
 
 function syncCorrFields(){
@@ -194,10 +196,16 @@ bind("formCorrection", "submit", async function(e){
   }
 
   payload.attendance_id = row ? row.id : null;
+  var photoInput=$("corrPhoto");
+  if(photoInput && photoInput.files && photoInput.files[0]){
+    msg.innerHTML='<span class="spin"></span> Mengunggah lampiran...';
+    try{ payload.photo_path=await uploadAttachment(photoInput.files[0], "lampiran-absen", date); }
+    catch(err){ msg.innerHTML='<div class="notice notice-danger">'+esc(err.message||String(err))+'</div>'; return; }
+  }
   var ins=await sb.from("correction_requests").insert(payload);
   if(ins.error){ msg.innerHTML='<div class="notice notice-danger">Gagal mengirim: '+esc(ins.error.message)+'</div>'; return; }
   msg.innerHTML='<div class="notice notice-info">Pengajuan terkirim dengan status <b>Pending</b>. Absen hari berikutnya tetap bisa jalan seperti biasa.</div>';
-  e.target.reset(); syncCorrFields(); await loadNotificationsAndCorrections();
+  e.target.reset(); var pm=$("corrPhotoMsg"); if(pm) pm.innerHTML=""; syncCorrFields(); await loadNotificationsAndCorrections();
 });
 
 (async function(){

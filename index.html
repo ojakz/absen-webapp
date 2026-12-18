@@ -78,13 +78,13 @@
   <section id="appView" class="hidden">
     <div class="topbar">
       <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
-      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><div class="avatar" id="userAvatar">?</div><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
       <a class="tab active" data-nav="beranda" href="index.html">Beranda</a>
       <a class="tab" data-nav="riwayat" href="riwayat.html">Riwayat</a>
-      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Notifikasi <span id="notifBadge" class="badge badge-danger hidden">0</span></a>
+      <a class="tab" data-nav="notifikasi" href="notifikasi.html">Pengajuan</a>
       <a class="tab" data-nav="akun" href="akun.html">Akun</a>
       <a class="tab hidden" data-nav="admin" href="admin.html" id="tabAdmin">Admin</a>
     </nav>
@@ -121,21 +121,22 @@
             </div>
           </div>
           <div class="card">
-            <h2>Ajukan izin / sakit / istirahat</h2>
+            <h2>Ajukan izin / sakit / cuti</h2>
             <p class="small">Untuk satu hari penuh kamu tidak masuk. Admin akan menyetujui atau menolak; kalau disetujui, hari itu tercatat sesuai jenisnya dan tidak dihitung alpa.</p>
             <form id="formLeave" class="mt">
               <div class="grid" style="grid-template-columns:1fr 1fr">
-                <div class="field"><label for="leaveType">Jenis</label><select id="leaveType" required><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Istirahat</option></select></div>
+                <div class="field"><label for="leaveType">Jenis</label><select id="leaveType" required><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="istirahat">Cuti</option></select></div>
                 <div class="field"><label for="leaveDate">Tanggal</label><input id="leaveDate" type="date" required></div>
               </div>
-              <div class="field"><label for="leaveReason">Alasan singkat</label><textarea id="leaveReason" required placeholder="Contoh: ada keperluan keluarga, demam, istirahat atas saran dokter"></textarea></div>
+              <div class="field"><label for="leaveReason">Alasan singkat</label><textarea id="leaveReason" required placeholder="Contoh: ada keperluan keluarga, demam, cuti atas saran dokter"></textarea></div>
+              <div class="field"><label for="leavePhoto">Lampiran foto (opsional)</label><input id="leavePhoto" type="file" accept="image/*"><div id="leavePhotoMsg" class="tiny mt"></div></div>
               <button class="btn btn-primary btn-block" type="submit">Kirim pengajuan ke admin</button>
               <div id="leaveMsg" class="mt"></div>
             </form>
           </div>
           <div class="card">
             <h2>Pengajuan izin saya</h2>
-            <p class="small">Izin, sakit, atau istirahat yang kamu ajukan. Kalau disetujui admin, hari itu tercatat sesuai jenisnya.</p>
+            <p class="small">Izin, sakit, atau cuti yang kamu ajukan. Kalau disetujui admin, hari itu tercatat sesuai jenisnya.</p>
             <div id="myLeaves" class="list mt"><div class="empty">Memuat…</div></div>
           </div>
         </div>
