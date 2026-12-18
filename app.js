@@ -335,7 +335,78 @@ function showInstallChoice(){
   });
 }
 async function installApp(){ showInstallChoice(); }
-document.querySelectorAll(".btnInstall").forEach(function(b){ b.addEventListener("click", installApp); });
+function closeProfileMenu(restoreFocus){
+  var menu=$("profileMenu"), avatar=$("userAvatar");
+  if(menu) menu.classList.add("hidden");
+  if(avatar){ avatar.setAttribute("aria-expanded","false"); if(restoreFocus) avatar.focus(); }
+}
+function applyCorrectionRequest(date){
+  var dateField=$("corrDate"), typeField=$("corrType");
+  if(!dateField||!typeField) return false;
+  dateField.value=date;
+  typeField.value="lupa_pulang";
+  if(typeof syncCorrFields==="function") syncCorrFields();
+  var form=$("formCorrection");
+  if(form) form.scrollIntoView({behavior:"smooth",block:"center"});
+  return true;
+}
+function initProfileMenu(){
+  var avatar=$("userAvatar"), topbar=document.querySelector("#appView .topbar");
+  if(!avatar||!topbar||$("profileMenu")) return;
+  var menu=document.createElement("section");
+  menu.id="profileMenu";
+  menu.className="profile-menu hidden";
+  menu.setAttribute("role","dialog");
+  menu.setAttribute("aria-label","Profil dan notifikasi");
+  menu.innerHTML='<div id="userMeta" class="profile-menu-meta tiny">—</div>'
+    +'<div class="profile-menu-title">Notifikasi</div>'
+    +'<div id="notifList" class="list"><div class="empty">Tidak ada notifikasi</div></div>'
+    +'<div class="profile-menu-actions"><button class="btn btn-ghost btnInstall" type="button" aria-label="Install Presensi">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button">Keluar</button></div>';
+  topbar.appendChild(menu);
+  document.addEventListener("click",async function(e){
+    var target=e.target&&e.target.nodeType===1?e.target:e.target.parentElement;
+    if(!target) return;
+    var installButton=target.closest(".btnInstall");
+    if(installButton){ e.preventDefault(); await installApp(); return; }
+    var logoutButton=target.closest("#btnLogout");
+    if(logoutButton){
+      e.preventDefault();
+      if(sb) await sb.auth.signOut();
+      location.hash="";
+      if($("authView")) showAuth(); else location.replace("index.html");
+      return;
+    }
+    var avatarButton=target.closest("#userAvatar");
+    if(avatarButton){
+      var isOpen=!menu.classList.contains("hidden");
+      menu.classList.toggle("hidden",isOpen);
+      avatar.setAttribute("aria-expanded",String(!isOpen));
+      return;
+    }
+    var correctionButton=target.closest("[data-correct-date]");
+    if(correctionButton&&/(^|\/)notifikasi(?:\.html)?$/.test(location.pathname.replace(/\/+$/,""))){
+      e.preventDefault();
+      applyCorrectionRequest(correctionButton.dataset.correctDate);
+      closeProfileMenu(false);
+      return;
+    }
+    var readButton=target.closest("[data-read-id]");
+    if(readButton){
+      readButton.disabled=true;
+      var readResult=await sb.from("notifications").update({is_read:true}).eq("id",readButton.dataset.readId);
+      if(readResult.error){ readButton.disabled=false; toast("Gagal menandai notifikasi dibaca: "+readResult.error.message); return; }
+      await loadNotificationsAndCorrections();
+      return;
+    }
+    if(!menu.classList.contains("hidden")&&!menu.contains(target)){
+      closeProfileMenu(true);
+    }
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"&&!menu.classList.contains("hidden")) closeProfileMenu(true);
+  });
+}
+initProfileMenu();
 updateInstallButtons();
 
 /* ---- Auth ---- */
@@ -354,8 +425,6 @@ bind("formEmailAuth", "submit", async function(e){
   if(res.error){ showAuthError("Login gagal: "+res.error.message); return; }
   await handleSession(res.data.session);
 });
-
-bind("btnLogout", "click", async function(){ if(sb) await sb.auth.signOut(); location.hash=""; if($("authView")) showAuth(); else location.replace("index.html"); });
 
 async function ensureProfile(user){
   var rpc = await sb.rpc("ensure_my_profile");
@@ -408,7 +477,6 @@ function setActiveNav(){
   var page="beranda";
   if(/(^|\/)riwayat(\.html)?$/.test(path)) page="riwayat";
   else if(/(^|\/)notifikasi(\.html)?$/.test(path)) page="notifikasi";
-  else if(/(^|\/)inbox(\.html)?$/.test(path)) page="notifikasi";
   else if(/(^|\/)akun(\.html)?$/.test(path)) page="akun";
   else if(/(^|\/)admin(\.html)?$/.test(path)) page="admin";
   document.querySelectorAll(".tabbar .tab").forEach(function(a){ a.classList.remove("active"); });
@@ -496,15 +564,24 @@ function renderToday(isWorkday){
 }
 
 /* ---- Notifikasi lupa pulang + badge (shared) ---- */
-function renderNotificationsPage(list, err){
+async function renderNotificationsPage(list, err){
   var nbox=$("notifList"); if(!nbox) return;
   if(err){ nbox.innerHTML='<div class="empty">Gagal memuat notifikasi: '+esc(err.message)+'</div>'; return; }
-  if(!list.length){ nbox.innerHTML='<div class="empty">Belum ada notifikasi.</div>'; return; }
-  nbox.innerHTML=list.map(function(n){
+  if(!list.length){ nbox.innerHTML='<div class="empty">Tidak ada notifikasi</div>'; return; }
+  var attendanceIds=list.filter(function(n){return n.type==="forgot_clock_out"&&n.attendance_id;}).map(function(n){return n.attendance_id;});
+  var workDates={}, dateError=null;
+  if(attendanceIds.length){
+    var datesResult=await sb.from("attendance").select("id,work_date").in("id",attendanceIds);
+    if(datesResult.error) dateError=datesResult.error;
+    else (datesResult.data||[]).forEach(function(row){workDates[row.id]=row.work_date;});
+  }
+  nbox.innerHTML=(dateError?'<div class="notice notice-warn">Tanggal absensi untuk tautan Ajukan Absen gagal dimuat: '+esc(dateError.message)+'</div>':'')+list.map(function(n){
     var canCorrect=(n.type==="forgot_clock_out" && n.attendance_id);
-    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(n.message)+'</div><div class="tiny">'+esc(new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(n.created_at)))+' WIB</div></div><div class="flex">'+(canCorrect?'<a class="btn btn-primary" href="notifikasi.html" style="padding:9px 12px">Ajukan Absen</a>':'')+(n.is_read?'':'<button class="btn btn-ghost" type="button" data-read-id="'+esc(n.id)+'" style="padding:9px 12px">Tandai dibaca</button>')+'</div></div>';
+    var workDate=workDates[n.attendance_id];
+    var correctionLink=canCorrect&&workDate?'<a class="btn btn-primary" href="notifikasi.html?corrDate='+encodeURIComponent(workDate)+'&corrType=lupa_pulang" data-correct-date="'+esc(workDate)+'" style="padding:9px 12px">Ajukan Absen</a>':'';
+    var dateInfo=workDate?'<div class="tiny">Tanggal absen: '+esc(fmtDateID(workDate))+'</div>':'';
+    return '<div class="rowitem"><div class="rowitem-main"><div style="font-weight:700">'+esc(n.message)+'</div>'+dateInfo+'<div class="tiny">'+esc(new Intl.DateTimeFormat("id-ID",{timeZone:"Asia/Jakarta",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}).format(new Date(n.created_at)))+' WIB</div></div><div class="flex">'+correctionLink+(canCorrect&&!workDate?'<span class="tiny">Tanggal absensi tidak tersedia untuk pengajuan.</span>':'')+(n.is_read?'':'<button class="btn btn-ghost" type="button" data-read-id="'+esc(n.id)+'" style="padding:9px 12px">Tandai dibaca</button>')+'</div></div>';
   }).join("");
-  nbox.querySelectorAll("[data-read-id]").forEach(function(b){ b.addEventListener("click", async function(){ await sb.from("notifications").update({is_read:true}).eq("id", b.dataset.readId); loadNotificationsAndCorrections(); }); });
 }
 
 async function loadNotificationsAndCorrections(){

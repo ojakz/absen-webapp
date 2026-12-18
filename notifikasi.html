@@ -23,7 +23,7 @@
   <section id="appView" class="hidden">
     <div class="topbar">
       <div class="brand"><img class="brand-mark" src="/favicon.png" alt="Logo Presensi" style="padding:0;object-fit:cover" /> Presensi</div>
-      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div><div id="userMeta" class="tiny">—</div></div><a class="avatar avatar-btn" id="userAvatar" href="inbox.html" aria-label="Notifikasi" title="Notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></a><button class="btn btn-ghost btnInstall" type="button" style="padding:10px 12px">📲 <span class="btn-label">Install</span></button><button class="btn btn-ghost" id="btnLogout" type="button" style="padding:10px 12px">Keluar</button></div>
+      <div class="userchip"><div style="text-align:right"><div id="userName" style="font-weight:800;font-size:14px">—</div></div><button class="avatar avatar-btn" id="userAvatar" type="button" aria-label="Buka profil dan notifikasi" aria-haspopup="dialog" aria-expanded="false" aria-controls="profileMenu" title="Profil dan notifikasi"><span class="avatar-initial">?</span><span class="avatar-badge" id="notifBadge"></span></button></div>
     </div>
 
     <nav class="tabbar" aria-label="Navigasi utama">
@@ -132,6 +132,9 @@ function syncCorrFields(){
   $("corrBreakIn").required=(t==="lupa_istirahat");
 }
 bind("corrType","change", syncCorrFields);
+var corrParams=new URLSearchParams(location.search);
+if(/^\d{4}-\d{2}-\d{2}$/.test(corrParams.get("corrDate")||"")) $("corrDate").value=corrParams.get("corrDate");
+if(Array.prototype.some.call($("corrType").options,function(o){return o.value===corrParams.get("corrType");})) $("corrType").value=corrParams.get("corrType");
 syncCorrFields();
 
 bind("formCorrection", "submit", async function(e){

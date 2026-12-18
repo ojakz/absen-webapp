@@ -1,13 +1,8 @@
 ﻿/* Presensi service worker â€” app shell.
    Network-first for HTML, app.js, styles.css so deploys land quickly;
    cache-first for icons/manifest. Other origins/POSTs never cached. */
-<<<<<<< HEAD
-const CACHE = 'presensi-v31';
-const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest', '/styles.css', '/app.js', '/riwayat', '/riwayat.html', '/notifikasi', '/notifikasi.html', '/inbox', '/inbox.html', '/admin', '/admin.html', '/akun', '/akun.html'];
-=======
-const CACHE = 'presensi-v33';
+const CACHE = 'presensi-v38';
 const SHELL = ['/', '/favicon.png', '/icon-192.png', '/manifest.webmanifest', '/styles.css', '/app.js', '/riwayat', '/riwayat.html', '/notifikasi', '/notifikasi.html', '/admin', '/admin.html', '/akun', '/akun.html'];
->>>>>>> d44fce8587b8e9f059812740f39296b9ca6e3f64
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -29,7 +24,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (!SHELL.includes(url.pathname)) return;
   // Network-first: HTML, app.js, styles.css (and all page variants)
-  if (url.pathname === '/' || /^\/(riwayat|notifikasi|inbox|admin|akun)(\.html)?$/.test(url.pathname) || url.pathname === '/app.js' || url.pathname === '/styles.css') {
+  if (url.pathname === '/' || /^\/(riwayat|notifikasi|admin|akun)(\.html)?$/.test(url.pathname) || url.pathname === '/app.js' || url.pathname === '/styles.css') {
     event.respondWith(
       fetch(event.request).then((res) => {
         const copy = res.clone();
