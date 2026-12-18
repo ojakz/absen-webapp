@@ -143,7 +143,7 @@ bind("formCorrection", "submit", async function(e){
   var breakIn=$("corrBreakIn").value;
   if(!date||!reason){ msg.innerHTML='<div class="notice notice-danger">Tanggal dan keterangan wajib diisi.</div>'; return; }
   var today=jakartaDateStr();
-  if(date>=today){ msg.innerHTML='<div class="notice notice-danger">Tanggal pengajuan harus tanggal lampau (bukan hari ini / mendatang).</div>'; return; }
+  if(date>today){ msg.innerHTML='<div class="notice notice-danger">Tanggal pengajuan tidak boleh tanggal mendatang.</div>'; return; }
   var diffDays=Math.floor((new Date(today+"T00:00:00+07:00") - new Date(date+"T00:00:00+07:00"))/86400000);
   if(diffDays>7){ msg.innerHTML='<div class="notice notice-danger">Pengajuan maksimal 7 hari ke belakang.</div>'; return; }
 
